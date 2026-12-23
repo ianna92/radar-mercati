@@ -28,27 +28,29 @@ foreach ($box in $dash.livelli) {
   $lines = New-Object System.Collections.Generic.List[string]
   $lines.Add('//@version=5')
   $lines.Add("indicator(""Radar Mercati · $short ($($box.ny_session))"", overlay=true, max_lines_count=45, max_boxes_count=20, max_labels_count=45)")
-  $lines.Add('f_hline(_price, _label, _col, _style) =>')
+  $lines.Add('f_hline(_price, _label, _col, _tcol, _style) =>')
   $lines.Add('    if barstate.islast and not na(_price)')
   $lines.Add('        line.new(bar_index - 60, _price, bar_index + 12, _price, extend=extend.right, color=_col, style=_style, width=1)')
-  $lines.Add('f_vbox(_top, _bot, _label, _col) =>')
+  $lines.Add('        label.new(bar_index + 12, _price, _label + " (" + str.tostring(_price, format.mintick) + ")", style=label.style_label_left, color=color.new(_col, 20), textcolor=_tcol, size=size.small)')
+  $lines.Add('f_vbox(_top, _bot, _label, _col, _tcol) =>')
   $lines.Add('    if barstate.islast and not na(_top) and not na(_bot)')
-  $lines.Add('        box.new(bar_index - 50, _top, bar_index + 10, _bot, border_color=color.new(_col, 35), bgcolor=color.new(_col, 86))')
+  $lines.Add('        box.new(bar_index - 50, _top, bar_index + 10, _bot, border_color=color.new(_col, 35), bgcolor=color.new(_col, 86), text=_label, text_color=_tcol, text_size=size.tiny, text_halign=text.align_right)')
   foreach ($r in $box.rows) {
     if ($r.qui -or $null -eq $r.val) { continue }
-    $lines.Add("f_hline($([double]$r.val), ""$($r.label)"", color.aqua, line.style_dashed)")
+    $lines.Add("f_hline($([double]$r.val), ""$($r.label)"", color.aqua, color.black, line.style_dashed)")
   }
   if ($box.adr -and $null -ne $box.adr.upper) {
-    $lines.Add("f_hline($([double]$box.adr.upper), ""ADR +100%"", color.orange, line.style_dotted)")
-    $lines.Add("f_hline($([double]$box.adr.lower), ""ADR -100%"", color.orange, line.style_dotted)")
+    $lines.Add("f_hline($([double]$box.adr.upper), ""ADR +100%"", color.orange, color.white, line.style_dotted)")
+    $lines.Add("f_hline($([double]$box.adr.lower), ""ADR -100%"", color.orange, color.white, line.style_dotted)")
   }
   foreach ($br in $box.brinks) {
-    if ($null -ne $br.h) { $lines.Add("f_hline($([double]$br.h), ""$($br.et_label) H"", color.yellow, line.style_dashed)") }
-    if ($null -ne $br.l) { $lines.Add("f_hline($([double]$br.l), ""$($br.et_label) L"", color.yellow, line.style_dashed)") }
+    if ($null -ne $br.h) { $lines.Add("f_hline($([double]$br.h), ""$($br.et_label) H"", color.yellow, color.black, line.style_dashed)") }
+    if ($null -ne $br.l) { $lines.Add("f_hline($([double]$br.l), ""$($br.et_label) L"", color.yellow, color.black, line.style_dashed)") }
   }
   foreach ($v in @($box.vettoriali | Select-Object -First 8)) {
     $col = if ($v.dir -eq 'up') { 'color.lime' } else { 'color.red' }
-    $lines.Add("f_vbox($([double]$v.h), $([double]$v.l), ""V200"", $col)")
+    $tcol = if ($v.dir -eq 'up') { 'color.black' } else { 'color.white' }
+    $lines.Add("f_vbox($([double]$v.h), $([double]$v.l), ""V200"", $col, $tcol)")
   }
   $code = $lines -join "`n"
   if (-not (Test-PineSyntax $code $box.sym)) { $allOk = $false }
