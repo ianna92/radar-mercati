@@ -1,5 +1,9 @@
 {
   "gemini_api_key": "",
   "gemini_model": "gemini-3.8-flash",
-  "port": 8787
+  "port": 8787,
+  "brinks_adr_k": {
+    "NQ=F": 0.07,
+    "ES=F": 0.07
+  }
 }
