@@ -124,5 +124,15 @@ Assert-True ($vecs[0].timestamp_et -like '*ET') "timestamp_et presente ($($vecs[
 Assert-Eq $vecs[0].timeframe '5m' "timeframe = 5m"
 Assert-Eq $vecs[0].mitigated_pct 0 "mitigated_pct = 0%"
 
+Write-Host "`n=== 4. Test Gate Schedulazione (NY 10m / Altre sessioni 1h / Festivi nulla) ===" -ForegroundColor Cyan
+Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 25 11 0))) "Natale 25 dic 11:00 ET => skip (festivo)"
+Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 1 1 10 0))) "Capodanno 1 gen 10:00 ET => skip (festivo)"
+Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 26 11 0))) "Sabato 11:00 ET => skip (weekend)"
+Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 23 11 20)) "NY session 11:20 ET => run (10m)"
+Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 24 14 20))) "Mezza giornata 24 dic 14:20 ET => skip (fuori sessione, non ora piena)"
+Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 8 30))) "Pre-Market 18 mar 08:30 ET (12:30 UTC) => skip"
+Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 9 0)) "Pre-Market 18 mar 09:00 ET (13:00 UTC) => run (ora piena)"
+Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 9 40)) "DST mismatch 18 mar 09:40 ET => run (10m NY)"
+
 Write-Host "`nRisultato Test Math/DST/PVSRA: $Passed passati, $Failed falliti" -ForegroundColor $(if ($Failed -eq 0) { 'Green' } else { 'Red' })
 if ($Failed -gt 0) { exit 1 }

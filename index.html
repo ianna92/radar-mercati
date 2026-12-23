@@ -954,8 +954,18 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
       el.textContent = `aggiornato ${relTime(iso)}`;
       return;
     }
-    if (min <= 15) { el.className = 'fresh ok'; el.textContent = relTime(iso); }
-    else if (min <= 30) { el.className = 'fresh warn'; el.textContent = relTime(iso); }
+    const n = nyOra(new Date()), s = sessioneNy(n.y, n.m, n.g, n.dow);
+    const inNySession = !!(s && n.min >= s.ap && n.min < s.ch);
+    const isHolidayOrWknd = !s;
+    if (isHolidayOrWknd) {
+      el.className = 'fresh';
+      el.textContent = `${relTime(iso)} · festivo/chiuso`;
+      return;
+    }
+    const okMax = inNySession ? 15 : 70;
+    const warnMax = inNySession ? 30 : 95;
+    if (min <= okMax) { el.className = 'fresh ok'; el.textContent = relTime(iso); }
+    else if (min <= warnMax) { el.className = 'fresh warn'; el.textContent = relTime(iso); }
     else { el.className = 'fresh stale'; el.textContent = `${relTime(iso)} · Dati non aggiornati`; }
   }
 

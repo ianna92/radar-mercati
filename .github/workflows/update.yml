@@ -2,8 +2,9 @@ name: Aggiorna Radar Mercati
 
 on:
   schedule:
-    # Ogni 10 minuti nei giorni feriali (Lun-Ven)
-    - cron: '*/10 * * * 1-5'
+    # Ogni 10 minuti nella finestra che copre NY Cash tutto l'anno (DST-safe) + ogni ora nelle altre sessioni (Lun-Ven)
+    - cron: '*/10 13-21 * * 1-5'
+    - cron: '0 0-12,22-23 * * 1-5'
   workflow_dispatch:
 
 concurrency:
@@ -20,12 +21,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verifica sessione NY, ora legale e festivi NYSE
+        id: gate
+        shell: pwsh
+        run: |
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            "run=true" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          . ./lib/market-math.ps1
+          $nowSec = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+          $shouldRun = Test-ShouldRunScheduledUpdate $nowSec
+          Write-Host "Gate check UTC=$([DateTime]::UtcNow.ToString('HH:mm')) NY=$((Convert-UnixToNy $nowSec).ToString('yyyy-MM-dd HH:mm')) -> run=$shouldRun"
+          "run=$($shouldRun.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
       - name: Esegui aggiornamento dati e news in italiano
+        if: steps.gate.outputs.run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./aggiorna.ps1
 
       - name: Salva e pubblica aggiornamenti
+        if: steps.gate.outputs.run == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

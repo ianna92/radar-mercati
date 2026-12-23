@@ -443,3 +443,21 @@ function Get-NasdaqContributions {
     down          = $down
   }
 }
+
+function Test-ShouldRunScheduledUpdate([long]$UnixSec) {
+  $utc = [DateTimeOffset]::FromUnixTimeSeconds($UnixSec).UtcDateTime
+  $ny = Convert-UnixToNy $UnixSec
+  $holidays = Get-NyseHolidays $ny.Year
+  $ymd = $ny.ToString('yyyy-MM-dd')
+  if ($ny.DayOfWeek -in @([DayOfWeek]::Saturday, [DayOfWeek]::Sunday) -or $holidays.Contains($ymd)) {
+    return $false
+  }
+  $nyMin = $ny.Hour * 60 + $ny.Minute
+  $closeMin = if (Test-NyseHalfDay $ny) { 780 } else { 960 }
+  # Durante la sessione NY (09:20 ET .. chiusura + 10 min): consenti tutti i tick da 10 minuti
+  if ($nyMin -ge 560 -and $nyMin -le ($closeMin + 10)) {
+    return $true
+  }
+  # Nelle altre sessioni: esegui solo allo scoccare dell'ora UTC (finestra 00..14 per assorbire jitter cron GitHub)
+  return ($utc.Minute -lt 15)
+}
