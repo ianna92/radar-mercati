@@ -32,12 +32,20 @@ $mime = @{
 }
 
 try {
+  $journalDir = Join-Path $env:USERPROFILE 'Desktop\Journal Personale'
   while ($listener.IsListening) {
     $ctx = $listener.GetContext()
     $reqPath = $ctx.Request.Url.AbsolutePath.TrimStart('/')
     if (-not $reqPath) { $reqPath = 'index.html' }
-    $safeRel = $reqPath -replace '\.\.', '' -replace '/', '\'
-    $fullPath = Join-Path $Root $safeRel
+    if ($reqPath -eq 'journal' -or $reqPath -eq 'journal/') {
+      $fullPath = Join-Path $journalDir 'index.html'
+    } elseif ($reqPath.StartsWith('journal/')) {
+      $sub = ($reqPath.Substring(8)) -replace '\.\.', '' -replace '/', '\'
+      $fullPath = Join-Path $journalDir $sub
+    } else {
+      $safeRel = $reqPath -replace '\.\.', '' -replace '/', '\'
+      $fullPath = Join-Path $Root $safeRel
+    }
     $res = $ctx.Response
     $res.Headers.Add('Cache-Control', 'no-store')
     if ((Test-Path $fullPath) -and -not (Get-Item $fullPath).PSIsContainer) {
