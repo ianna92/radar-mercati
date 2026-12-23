@@ -87,6 +87,108 @@ function Test-SimulatedFailure([string]$SourceName) {
   return ($SimulateFailureSource -contains $SourceName)
 }
 
+function Invoke-RadarGemini {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)]
+    [string]$Prompt,
+    [string]$Model = "gemini-3.8-flash",
+    [string]$FallbackModel = "gemini-3.5-flash-lite",
+    [string]$ApiKey = $env:GEMINI_API_KEY,
+    [int]$TimeoutSec = 40
+  )
+
+  if ([string]::IsNullOrWhiteSpace($ApiKey)) {
+    Write-Host "::warning::Gemini fallback attivo: variabile GEMINI_API_KEY mancante"
+    return $null
+  }
+
+  $primary = if (-not [string]::IsNullOrWhiteSpace($env:GEMINI_MODEL)) {
+    $env:GEMINI_MODEL.Trim()
+  } elseif (-not [string]::IsNullOrWhiteSpace($Model)) {
+    $Model.Trim()
+  } else {
+    "gemini-3.8-flash"
+  }
+
+  $candidates = @($primary, $FallbackModel.Trim()) |
+    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+    Select-Object -Unique
+
+  $payload = @{
+    contents = @(
+      @{
+        parts = @(
+          @{ text = $Prompt }
+        )
+      }
+    )
+    generationConfig = @{
+      responseMimeType = "application/json"
+      temperature      = 0.35
+    }
+  } | ConvertTo-Json -Depth 6 -Compress
+
+  $payloadBytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+
+  foreach ($m in $candidates) {
+    $uri = "https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent"
+    try {
+      $res = Invoke-RestMethod `
+        -Method Post `
+        -Uri $uri `
+        -Headers @{ "x-goog-api-key" = $ApiKey } `
+        -ContentType "application/json; charset=utf-8" `
+        -Body $payloadBytes `
+        -TimeoutSec $TimeoutSec
+
+      if (-not $res.candidates -or $res.candidates.Count -eq 0 -or -not $res.candidates[0].content.parts) {
+        $reason = if ($res.promptFeedback.blockReason) { $res.promptFeedback.blockReason } else { "risposta vuota" }
+        Write-Host "::warning::Gemini ($m) senza testo utile: $reason"
+        continue
+      }
+
+      # Filtra eventuali blocchi thought generati da modelli con thinking: true
+      $parts = $res.candidates[0].content.parts
+      $text = ($parts |
+        Where-Object { $_.thought -ne $true -and -not [string]::IsNullOrEmpty($_.text) } |
+        ForEach-Object { $_.text }) -join ""
+
+      $text = $text.Trim() -replace '^```(?:json)?\s*', '' -replace '\s*```$', ''
+      if ([string]::IsNullOrWhiteSpace($text)) {
+        Write-Host "::warning::Gemini ($m) ha restituito solo blocchi thought o testo vuoto"
+        continue
+      }
+
+      $parsed = $text | ConvertFrom-Json -ErrorAction Stop
+      return [PSCustomObject]@{
+        Data  = $parsed
+        Model = $m
+      }
+    }
+    catch {
+      $status = 0
+      if ($_.Exception.Response) {
+        try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+      }
+      $detail = if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
+        $_.ErrorDetails.Message
+      } else {
+        $_.Exception.Message
+      }
+      Write-Host "::warning::Gemini ($m) errore HTTP ${status}: $detail"
+
+      # Errore di autenticazione/permessi: inutile ritentare sul modello di fallback
+      if ($status -eq 401 -or $status -eq 403) {
+        break
+      }
+    }
+  }
+
+  Write-Host "::warning::Gemini fallback attivo: nessun modello ha restituito JSON valido"
+  return $null
+}
+
 Write-Host "[Radar Mercati] Avvio aggiornamento $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss')..." -ForegroundColor Cyan
 
 # Stato precedente per resilienza e stale tracking
@@ -133,6 +235,7 @@ $geminiModel = if ($env:GEMINI_MODEL -and $env:GEMINI_MODEL.Trim()) {
 } else {
   'gemini-3.8-flash'
 }
+$geminiFallbackModel = if ($cfg -and $cfg.gemini_fallback_model) { $cfg.gemini_fallback_model } else { 'gemini-3.5-flash-lite' }
 $brinksK = @{ 'NQ=F' = 0.07; 'ES=F' = 0.07 }
 if ($cfg -and $cfg.brinks_adr_k) {
   if ($cfg.brinks_adr_k.'NQ=F') { $brinksK['NQ=F'] = [double]$cfg.brinks_adr_k.'NQ=F' }
@@ -775,14 +878,12 @@ Restituisci SOLO JSON valido (senza markdown) con formato compatto e rigido:
 Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e review.
 "@
 
-    $bodyObj = @{
-      contents = @(@{ parts = @(@{ text = $prompt }) })
-      generationConfig = @{ responseMimeType = 'application/json'; temperature = 0.35 }
+    $aiResult = Invoke-RadarGemini -Prompt $prompt -Model $geminiModel -FallbackModel $geminiFallbackModel -ApiKey $geminiKey -TimeoutSec 40
+    if (-not $aiResult -or -not $aiResult.Data) {
+      throw "Nessun modello Gemini ha restituito JSON valido ($geminiModel / $geminiFallbackModel)"
     }
-    $apiUrl = "https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=$([Uri]::EscapeDataString($geminiKey))"
-    $aiResp = Invoke-RestMethod -Uri $apiUrl -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes(($bodyObj | ConvertTo-Json -Depth 8 -Compress))) -TimeoutSec 45
-    $rawTxt = $aiResp.candidates[0].content.parts[0].text
-    $parsedAi = $rawTxt | ConvertFrom-Json
+    $parsedAi = $aiResult.Data
+    Write-Host "  Analisi AI ricevuta dal modello $($aiResult.Model)." -ForegroundColor Cyan
 
     if ($parsedAi.macro) {
       $macroOut = [ordered]@{
