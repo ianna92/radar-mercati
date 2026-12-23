@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Radar Mercati</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap">
+<style>
+:root { color-scheme: dark;
+  --a: #8b5cf6; --b: #ec4899; --glow: 139, 92, 246;
+  --bg: #050508; --surface: #12121b; --sunk: #ffffff09; --line: #ffffff17; --grid: #ffffff10;
+  --fg: #e7e7ef; --muted: #a1a1b5; --faint: #84849a;
+  --ink: #a78bfa; --ink-soft: rgba(var(--glow), .16);
+  --gain: #34d399; --loss: #f87171; --todo: #fbbf24; --pop: #171722;
+  --glass: linear-gradient(180deg, rgba(24, 24, 36, .82), rgba(12, 12, 19, .86));
+  --pill: linear-gradient(135deg, rgba(var(--glow), .42), rgba(var(--glow), .16)); --pill-sh: inset 0 0 0 1px rgba(var(--glow), .5), 0 8px 22px -8px rgba(var(--glow), .85);
+  --cond: Manrope, Inter, system-ui, sans-serif; --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --mono: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ease: cubic-bezier(.2, .8, .2, 1) }
+* { box-sizing: border-box; min-width: 0; scrollbar-width: thin; scrollbar-color: rgba(var(--glow), .35) transparent }
+[hidden] { display: none !important }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 74px }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--sans); font-feature-settings: "cv11", "ss03"; font-variant-numeric: tabular-nums; overflow-x: clip;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px) }
+body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none }
+body::before { background: radial-gradient(760px 620px at 96% -8%, rgba(139, 92, 246, .24), transparent 70%), radial-gradient(680px 540px at 10% 112%, rgba(192, 38, 211, .13), transparent 70%), radial-gradient(520px 460px at 50% 48%, rgba(59, 130, 246, .07), transparent 70%) }
+body::after { background-image: linear-gradient(#ffffff07 1px, transparent 1px), linear-gradient(90deg, #ffffff07 1px, transparent 1px); background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse 70% 55% at 60% 0%, #000 10%, transparent 75%); mask-image: radial-gradient(ellipse 70% 55% at 60% 0%, #000 10%, transparent 75%) }
+::selection { background: rgba(var(--glow), .45) }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 24px 28px 72px; display: flex; flex-direction: column; gap: 18px }
+.gain { color: var(--gain) } .loss { color: var(--loss) } .muted { color: var(--muted) }
+button { font: inherit; cursor: pointer; color: inherit } a { color: var(--ink); text-underline-offset: 3px }
+h1, h2, h3 { text-wrap: balance }
+
+/* Testata */
+.slab { position: relative; isolation: isolate; overflow: hidden; border-radius: 26px; border: 1px solid var(--line); padding: 26px 28px 24px; display: flex; flex-direction: column; gap: 22px; background: linear-gradient(160deg, rgba(26, 26, 38, .82), rgba(10, 10, 16, .88)); box-shadow: inset 0 1px 0 #ffffff0d, 0 30px 70px -45px rgba(var(--glow), .6) }
+.slab::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(420px 340px at 88% 0%, rgba(var(--glow), .42), transparent 75%), radial-gradient(460px 300px at 40% 115%, rgba(192, 38, 211, .17), transparent 75%) }
+.slab::after { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(#ffffff09 1px, transparent 1px), linear-gradient(90deg, #ffffff09 1px, transparent 1px); background-size: 32px 32px; -webkit-mask-image: radial-gradient(ellipse at 85% 0%, #000 15%, transparent 65%); mask-image: radial-gradient(ellipse at 85% 0%, #000 15%, transparent 65%) }
+header.top { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center }
+header.top .logo { width: 44px; height: 44px; border-radius: 13px; flex: none; display: grid; place-items: center; background: linear-gradient(135deg, var(--a), var(--b)); box-shadow: 0 10px 30px -6px rgba(var(--glow), .7) }
+header.top .logo svg { width: 23px; height: 23px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+header.top h1 { font: 800 34px/1.15 var(--cond); letter-spacing: -.03em; margin: 0; background: linear-gradient(100deg, #fff 0%, #fff 40%, #c4b5fd 72%, #f9a8d4 100%); -webkit-background-clip: text; background-clip: text; color: transparent }
+header.top .sub { color: #b9b9cb; font-size: 13.5px } header.top .spacer { margin-left: auto }
+.mkt { display: inline-flex; align-items: center; gap: 9px; border-radius: 999px; padding: 8px 15px 8px 13px; font-size: 14px; background: linear-gradient(180deg, #ffffff13, #ffffff08); border: 1px solid var(--line) }
+.mkt .d { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none } .mkt.on .d { background: var(--gain); box-shadow: 0 0 12px var(--gain) } .mkt b { font-weight: 600 }
+.sintesi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 24px }
+.tile .k { font-size: 13.5px; color: #b9b9cb } .tile .v { font: 800 clamp(26px, 3.4vw, 42px)/1.1 var(--cond); letter-spacing: -.04em; margin: 5px 0 3px; white-space: nowrap } .tile .s { font-size: 14px; color: #b9b9cb }
+.tile[style] { border-top: 1px solid var(--line); padding-top: 16px }
+.breadth { display: flex; gap: 3px; height: 9px; margin-top: 9px } .breadth i { display: block; height: 100%; border-radius: 5px; min-width: 3px } .breadth .su { background: var(--gain) } .breadth .giu { background: var(--loss) }
+.legenda { display: flex; gap: 5px 20px; font-size: 13.5px; color: #b9b9cb; margin-top: 9px; flex-wrap: wrap } .legenda b { color: var(--fg); font-weight: 600 } .legenda b.gain { color: var(--gain) } .legenda b.loss { color: var(--loss) }
+
+/* Barra per saltare da una sezione all'altra */
+.salta { position: sticky; top: 8px; z-index: 20; display: flex; gap: 4px; overflow-x: auto; padding: 6px; border-radius: 16px; border: 1px solid var(--line); background: rgba(12, 12, 19, .84); -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); scrollbar-width: none }
+.salta::-webkit-scrollbar { display: none }
+.salta button { border: 0; background: none; border-radius: 11px; padding: 7px 13px; font-size: 14px; font-weight: 500; color: var(--muted); white-space: nowrap; flex: none; transition: color .25s, background .25s } .salta button:hover { color: var(--fg); background: #ffffff0d }
+.salta button[aria-current="true"] { color: #fff; background: var(--pill); box-shadow: inset 0 0 0 1px rgba(var(--glow), .5) }
+
+/* Schede */
+.panel { background: var(--glass); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: inset 0 1px 0 #ffffff0d, 0 24px 60px -36px #000; transition: border-color .45s } .panel:hover { border-color: #ffffff24 }
+.ph { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center } .ph h2 { font: 700 20px/1.2 var(--cond); letter-spacing: -.025em; margin: 0 } .ph .note { font-size: 13px; color: var(--muted) } .ph .spacer { margin-left: auto }
+.lbl-s { font-size: 13px; color: var(--muted) }
+.filters { display: flex; flex-wrap: wrap; gap: 7px; align-items: center }
+.seg, .ghost, select.sel { font-size: 13.5px; min-height: 34px; padding: 5px 13px; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(180deg, #ffffff13, #ffffff08); color: var(--fg); transition: border-color .3s, box-shadow .3s, transform .3s var(--ease) }
+.seg:hover, .ghost:hover { border-color: rgba(var(--glow), .5); box-shadow: 0 8px 22px -12px rgba(var(--glow), .8) } .seg:active, .ghost:active { transform: scale(.97) } .ghost:disabled { opacity: .35; cursor: default }
+.seg[aria-pressed="true"] { background: var(--pill); border-color: transparent; box-shadow: var(--pill-sh); color: #fff; font-weight: 500 }
+select.sel { background: #0a0a11 } option { background: var(--surface); color: var(--fg) }
+input[type="search"] { font: inherit; font-size: 14px; min-height: 34px; padding: 5px 13px; border: 1px solid var(--line); border-radius: 12px; background: #0a0a11; color: var(--fg); min-width: 150px; flex: 1 1 150px; max-width: 280px } input:focus, select:focus { border-color: rgba(var(--glow), .7) }
+.ptools { display: inline-flex; gap: 2px; margin-left: auto; order: 99; opacity: .55; transition: opacity .25s } .panel:hover .ptools, .ptools:focus-within { opacity: 1 }
+.ptools button { width: 28px; height: 28px; font-size: 11px; padding: 0; border: 0; background: none; border-radius: 8px; color: var(--muted) } .ptools button:hover { color: var(--fg); background: #ffffff12 }
+.ph .spacer ~ .ptools { margin-left: 0 }
+.panel.chiusa > *:not(.ph) { display: none !important } .panel.chiusa .ph .filters { display: none }
+
+/* Mappa del mercato */
+.hm { position: relative; width: 100%; border-radius: 14px; overflow: hidden; background: #0a0a11 }
+.hm .sett > b { position: absolute; left: 0; top: 0; right: 0; height: 19px; padding: 0 5px; font: 600 11.5px/19px var(--sans); color: #d5d5e2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 5px }
+.hm .sett { position: absolute } .hm .sett > b:hover { background: rgba(var(--glow), .4); color: #fff } .hm .ind { position: absolute; font: 500 11px/16px var(--sans); color: var(--muted); padding: 0 3px; height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hm .cel { position: absolute; border-radius: 3px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; cursor: pointer; line-height: 1.12; box-shadow: inset 0 0 0 1px #ffffff0f }
+.hm .cel:hover, .hm .cel.sel { box-shadow: inset 0 0 0 2px #fff; z-index: 2 } .hm .cel .s { font-family: var(--cond); font-weight: 800; letter-spacing: -.02em } .hm .cel .p { font-weight: 500 }
+.hm.cerca .cel { opacity: .16 } .hm.cerca .cel.tro { opacity: 1; box-shadow: inset 0 0 0 2px #fff }
+.hm-top { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; font-size: 14px; color: var(--muted) } .hm-top b { color: var(--fg); font-weight: 600 } .hm-top b.gain { color: var(--gain) } .hm-top b.loss { color: var(--loss) }
+.hm-leg { display: flex; align-items: center; margin-left: auto } .hm-leg i { width: 44px; height: 20px; font: 500 11.5px/20px var(--sans); color: #fff; text-align: center; font-style: normal } .hm-leg i:first-child { border-radius: 6px 0 0 6px } .hm-leg i:last-child { border-radius: 0 6px 6px 0 }
+.hm-tip { position: fixed; z-index: 70; pointer-events: none; width: 270px; background: var(--pop); border: 1px solid rgba(var(--glow), .35); border-radius: 14px; padding: 12px 14px; font-size: 13px; box-shadow: 0 24px 50px -16px #000; display: flex; flex-direction: column; gap: 3px }
+.hm-tip .r1 { display: flex; justify-content: space-between; gap: 10px; font: 800 19px/1.2 var(--cond); letter-spacing: -.02em } .hm-tip .r2 { display: flex; justify-content: space-between; gap: 10px } .hm-tip .r2 b { font-weight: 600 } .hm-tip hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100% }
+.panel:fullscreen { border-radius: 0; border: 0; padding: 16px 18px; background: var(--bg); overflow: auto }
+.hm-sec { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 6px 28px } .hm-sec button { display: grid; grid-template-columns: minmax(0, 1fr) 90px 62px; gap: 10px; align-items: center; border: 0; background: none; padding: 5px 0; font-size: 13.5px; text-align: left } .hm-sec button:hover span:first-child { color: var(--ink) } .hm-sec button > span:last-child { text-align: right; font-weight: 600 }
+
+.mag, .hm-sec .mag { height: 6px; border-radius: 3px; background: var(--grid); position: relative; overflow: hidden }
+.mag i { position: absolute; top: 0; bottom: 0; left: 50% } .mag i.su { background: var(--gain) } .mag i.giu { background: var(--loss); transform: translateX(-100%) } .mag u { position: absolute; top: 0; width: 2px; height: 100%; background: #fff }
+
+/* News spiegate */
+.ar { display: flex; flex-direction: column; gap: 18px }
+.ar-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px }
+.ar-lead { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px } .ar-lead .first { grid-column: 1 / -1 }
+.ar-ev, .ar-card, .ar-rv { border: 1px solid var(--line); background: #ffffff06; cursor: pointer; transition: border-color .35s, transform .45s var(--ease), box-shadow .45s } .ar-ev:hover, .ar-card:hover, .ar-rv:hover { border-color: rgba(var(--glow), .5); transform: translateY(-2px); box-shadow: 0 22px 44px -26px rgba(var(--glow), .6) }
+.ar-ev { border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 7px } .ar-ev p { margin: 0; font-size: 14px; color: #c5c5d4 }
+.ar-ev h3 { margin: 0; font: 700 17px/1.3 var(--cond); letter-spacing: -.02em } .ar-ev.first { background: radial-gradient(420px 220px at 95% 0%, rgba(var(--glow), .22), transparent 75%), #ffffff06; padding: 20px 22px } .ar-ev.first h3 { font-size: 25px; font-weight: 800; letter-spacing: -.03em; max-width: 38ch } .ar-ev.first p { font-size: 15px; max-width: 80ch }
+.ar-tag { font-size: 12.5px; font-weight: 600; color: var(--ink) } .ar-tag.br { color: var(--todo) }
+.ar-ult { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px } .ar-ult li { cursor: pointer } .ar-ult li:hover { color: var(--ink) } .ar-ult li::marker { color: var(--faint) }
+.ar-blk { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px } .ar-col { display: flex; flex-direction: column; gap: 9px }
+.ar-col .h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px } .ar-col .h b { font: 700 15px/1.3 var(--cond); letter-spacing: -.02em } .ar-col .h button { border: 0; background: none; color: var(--ink); font-size: 13px; padding: 0; white-space: nowrap }
+.ar-card { border-radius: 13px; padding: 12px 13px; display: flex; flex-direction: column; gap: 4px } .ar-card b { font-size: 14px; line-height: 1.35; font-weight: 600 } .ar-card span:not(.ar-tag) { font-size: 13px; color: var(--muted) }
+.ar-feed { display: flex; flex-direction: column } .ar-feed .it { padding: 12px 0; border-bottom: 1px solid var(--grid); cursor: pointer; display: flex; gap: 13px; align-items: flex-start } .ar-feed .it > div:last-child, .ar-rv > div:last-child { display: flex; flex-direction: column; gap: 3px } .ar-feed .it b { font-weight: 600 } .ar-feed .it:hover b { color: var(--ink) }
+.ar-pg { display: flex; gap: 12px; align-items: center; justify-content: center; font-size: 13.5px; padding-top: 12px } .ar-rv { border-radius: 16px; padding: 16px 18px; display: flex; gap: 14px; align-items: flex-start; align-self: start } .ar-rv b { font-weight: 600 }
+.ar-ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #d9ccff; background: rgba(var(--glow), .2); box-shadow: inset 0 0 0 1px rgba(var(--glow), .35) } .ar-ic svg { width: 20px; height: 20px } .ar-ic.big { width: 46px; height: 46px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--a), var(--b)); box-shadow: 0 10px 30px -8px rgba(var(--glow), .7) } .ar-ic.big svg { width: 25px; height: 25px }
+.ar-live { display: inline-block; background: linear-gradient(110deg, #7c3aed, #db2777); color: #fff; font-weight: 600; font-size: 12px; padding: 1px 8px; border-radius: 6px }
+.ar-rd { position: fixed; inset: 0; background: rgba(3, 3, 6, .74); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 34px 14px; overflow-y: auto }
+.ar-rd .box { background: #12121b; border: 1px solid var(--line); border-radius: 22px; max-width: 740px; width: 100%; padding: 26px 28px; display: flex; flex-direction: column; gap: 13px; box-shadow: 0 40px 90px -30px #000 } .ar-rd h3 { margin: 0; font: 800 27px/1.2 var(--cond); letter-spacing: -.03em } .ar-rd p { margin: 0; line-height: 1.6 } .ar-rd .lv { display: block; background: var(--sunk); border-radius: 13px; padding: 13px 15px; font-size: 14px }
+
+/* Macro del giorno */
+.mc { display: flex; flex-direction: column; gap: 16px } .mc .tit { font: 700 20px/1.3 var(--cond); letter-spacing: -.02em; max-width: 60ch } .mc .sin { margin: 0; max-width: 95ch; color: #c5c5d4 }
+.mc-bias { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px } .mc-b, .mc-sc { border: 1px solid var(--line); border-radius: 16px; background: #ffffff06 } .mc-b { padding: 14px 16px; display: flex; flex-direction: column; gap: 5px }
+.mc-b .a { display: flex; flex-direction: column; gap: 2px } .mc-b .a b { font: 700 16px/1.3 var(--cond) } .mc-b .px { font-weight: 500; font-size: 14px } .mc-b .dir { font-size: 14px; font-weight: 600 } .mc-b .lv { display: block; font-size: 13px } .mc-b .nt { font-size: 13px; color: var(--muted) }
+.mc-sc { padding: 15px 17px; display: flex; flex-direction: column; gap: 9px } .mc-sc h3 { margin: 0; font: 700 16px/1.3 var(--cond) } .mc-case { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 2px 11px; font-size: 14px; padding-top: 9px; border-top: 1px solid var(--grid) }
+.mc-case .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px } .mc-case .dot.caldo { background: var(--b) } .mc-case .dot.linea { background: var(--faint) } .mc-case .dot.freddo { background: #60a5fa }
+.mc-cb { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; font-size: 13.5px } .mc-cb > div { background: var(--sunk); border-radius: 13px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px }
+details > summary { cursor: pointer; color: var(--ink); font-weight: 500; font-size: 14px; min-height: 32px; display: flex; align-items: center; gap: 9px; list-style: none } summary::-webkit-details-marker { display: none } summary::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); flex: none } details[open] > summary::before { transform: rotate(45deg) }
+
+/* Elenchi */
+.rows { display: flex; flex-direction: column }
+.row { display: grid; grid-template-columns: 28px minmax(0, 1.5fr) minmax(90px, 1fr) 100px 100px; gap: 6px 16px; align-items: center; padding: 12px 10px; margin: 0 -10px; border-bottom: 1px solid var(--grid); border-radius: 10px } .row:last-child { border-bottom: 0 }
+.row .star { background: none; border: 0; padding: 0; width: 28px; height: 32px; font-size: 16px; line-height: 1; color: var(--faint) } .row .star[aria-pressed="true"] { color: var(--ink); text-shadow: 0 0 12px rgba(var(--glow), .8) }
+.row .sym, .idx .sym, .ev .sym, .gaprow .sym, .ctb .sym { font-family: var(--cond) !important; font-weight: 700; letter-spacing: -.01em } .row .sym { font-size: 15.5px } .row .nome { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.row .mag { grid-column: 3; grid-row: 1 } .row .last { grid-column: 4; font-size: 15px; text-align: right } .row .pct { grid-column: 5; font-size: 15px; font-weight: 600; text-align: right } .row .ext { font-size: 12.5px; font-weight: 500; white-space: nowrap } .row .ext .lbl { color: var(--muted); font-weight: 400 }
+.row[data-graf], .idx[data-graf], .ctb .r[data-graf] { cursor: pointer } .row[data-graf]:hover, .gaprow:hover, .ctb .r:hover { background: #ffffff08 }
+.tag, .mini { font-size: 12px; padding: 1px 8px; border-radius: 7px; background: var(--sunk); color: var(--muted); white-space: nowrap } .mini { display: inline-block; margin: 3px 5px 0 0; background: color-mix(in srgb, currentColor 13%, transparent) } .mini.gain { color: var(--gain) } .mini.loss { color: var(--loss) }
+.piu { align-self: flex-start }
+.gaprow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 110px 200px; gap: 14px; align-items: center; padding: 10px; margin: 0 -10px; border-bottom: 1px solid var(--grid); border-radius: 10px; font-size: 14px; cursor: pointer } .gaprow:last-child { border-bottom: 0 } .gaprow .n { text-align: right; font-weight: 600 } .gaprow .fbw { display: flex; gap: 10px; align-items: center; white-space: nowrap }
+.fb { display: block; flex: 1; min-width: 40px; height: 7px; border-radius: 4px; background: var(--grid); position: relative; overflow: hidden } .fb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--a), var(--b)) }
+.ctb { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 36px } .ctb .r { display: grid; grid-template-columns: 58px minmax(0, 1fr) 62px; gap: 10px; align-items: center; font-size: 14px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px } .ctb .r .b { height: 9px; border-radius: 0 5px 5px 0; min-width: 2px } .ctb .r .n { text-align: right; font-weight: 600 }
+.lv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px } .lv .box { background: #ffffff06; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; transition: border-color .35s } .lv .box:hover { border-color: rgba(var(--glow), .5) } .lv .box > div:first-child b { font: 700 16px/1.3 var(--cond) }
+.lv table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px } .lv td { padding: 6px 0; border-bottom: 1px solid var(--grid) } .lv td.n { text-align: right; white-space: nowrap } .lv tr.qui td { font-weight: 700; color: #fff; background: rgba(var(--glow), .24); padding-block: 8px } .lv tr.qui td:first-child { border-radius: 8px 0 0 8px; padding-left: 8px } .lv tr.qui td:last-child { border-radius: 0 8px 8px 0 }
+.idxgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr)); gap: 14px } .idx { background: #ffffff06; border: 1px solid var(--line); border-radius: 16px; padding: 15px 17px; display: flex; flex-direction: column; gap: 5px; transition: border-color .35s, transform .45s var(--ease) } .idx:hover { border-color: rgba(var(--glow), .5); transform: translateY(-2px) }
+.idx .n1 { display: flex; gap: 9px; align-items: baseline } .idx .nome { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .idx .big { font: 700 24px/1.2 var(--cond); letter-spacing: -.03em } .idx .p { font-size: 14.5px; font-weight: 600; margin-left: auto }
+.idx .range { height: 5px; background: var(--grid); border-radius: 3px; position: relative; margin: 6px 0 2px } .idx .range i { position: absolute; top: -3px; width: 11px; height: 11px; margin-left: -5px; background: linear-gradient(135deg, var(--a), var(--b)); border-radius: 50% }
+.nw { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--grid); font-size: 14.5px } .nw:last-child, .ev:last-child { border-bottom: 0 } .nw .t, .ev .t { font-size: 13.5px; color: var(--muted) }
+.day { font: 700 15.5px/1.3 var(--cond); margin-top: 14px; padding-bottom: 7px; border-bottom: 1px solid var(--line) } .day::first-letter { text-transform: uppercase } .day:first-child { margin-top: 0 }
+.ev { display: grid; grid-template-columns: 48px 12px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--grid); font-size: 14.5px } .ev .imp { width: 9px; height: 9px; border-radius: 3px; background: var(--faint); display: inline-block } .ev .imp.alto { background: var(--b) } .ev .imp.medio { background: var(--todo) } .ev .val { font-size: 13.5px; color: var(--muted) } .ev .cc { font-size: 12.5px; color: var(--muted); margin-right: 4px }
+.att { font-size: 12.5px; font-weight: 500; padding: 1px 7px; border-radius: 7px; background: var(--sunk); white-space: nowrap } .att.su { color: var(--gain); background: #34d3991c } .att.giu { color: var(--loss); background: #f871711c }
+
+/* Grafico al clic */
+.graf { position: fixed; inset: 0; background: rgba(3, 3, 6, .78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); z-index: 80; display: flex; align-items: center; justify-content: center; padding: 18px } .graf-box { background: #0d0d15; border-radius: 20px; width: min(1180px, 100%); height: min(760px, 100%); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 40px 90px -30px #000 }
+.graf-top { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; padding: 13px 16px; border-bottom: 1px solid var(--line) } .graf-top b { font: 700 17px/1.2 var(--cond); letter-spacing: -.02em } .graf-top .spacer { margin-left: auto } .graf-top a.ghost { text-decoration: none; display: inline-flex; align-items: center } .graf-c { flex: 1; min-height: 0; padding: 6px 12px 10px; overflow: auto }
+.graf-box:has(.scheda) { height: auto; width: min(560px, 100%) } .scheda { padding: 14px 6px 12px; display: grid; gap: 9px; font-size: 15px } .scheda .pr { font: 800 44px/1.1 var(--cond); letter-spacing: -.04em } .scheda .pr small { font-size: 21px; margin-left: 10px } .scheda dl { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 9px; margin: 10px 0 } .scheda dt { color: var(--muted) } .scheda dd { margin: 0; font-weight: 500 }
+.empty { padding: 34px 16px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; font-size: 14px }
+footer { font-size: 13px; color: var(--faint); line-height: 1.6 }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth } @keyframes entra { from { opacity: 0; transform: translateY(14px) } } .wrap > .slab, .wrap > .panel { animation: entra .55s var(--ease) backwards } .wrap > .panel { animation-delay: 80ms } }
+@media (max-width: 900px) { .ar-lead, .ar-top { grid-template-columns: minmax(0, 1fr) } .sintesi { grid-template-columns: 1fr 1fr } }
+@media (max-width: 640px) {
+  .wrap { padding: 14px 14px 56px; gap: 14px } .slab { padding: 20px 18px; border-radius: 22px } header.top h1 { font-size: 27px } header.top .sub { width: 100%; order: 3 } .mkt { order: 4 } header.top .spacer { display: none } .panel { padding: 17px 15px; border-radius: 18px }
+  .seg, .ghost, select.sel, input[type="search"] { min-height: 40px } input[type="search"], select.sel { font-size: 16px; max-width: none; flex: 1 1 100% } .ph .filters { width: 100% } .ph .spacer { display: none } .ph { position: relative } .ph h2 { padding-right: 96px } .ptools { position: absolute; right: -6px; top: -3px; opacity: 1 } .ptools button { width: 32px; height: 32px }
+  .row { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 2px 10px } .row .mag { grid-column: 2 / -1; grid-row: 3; margin-top: 6px } .row .last { grid-column: 3; grid-row: 1; align-self: end } .row .pct { grid-column: 3; grid-row: 2; align-self: start } .row .who { grid-column: 2; grid-row: 1 / 3 } .row .star { grid-row: 1 / 3 }
+  .gaprow { grid-template-columns: 52px minmax(0, 1fr) auto } .gaprow .fbw { grid-column: 1 / -1 } .ctb { grid-template-columns: minmax(0, 1fr) } .ev { grid-template-columns: 44px 10px minmax(0, 1fr) } .ev .val { grid-column: 3 }
+  .hm-leg { margin-left: 0; width: 100% } .hm-leg i { flex: 1; width: auto } .hm { border-radius: 10px } .graf { padding: 0 } .graf-box { border-radius: 0; height: 100%; border: 0 } .ar-ev.first h3 { font-size: 21px } .ar-rd { padding: 10px } .ar-rd .box { padding: 20px 18px } .ar-rd h3 { font-size: 22px } .graf-box:has(.scheda) { height: 100% } .ph .note { width: 100% } #hm-full { display: none } }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <section class="slab">
+    <header class="top">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+      <h1>Radar Mercati</h1>
+      <span class="sub" id="sub">caricamento dati…</span>
+      <span class="spacer"></span>
+      <span class="mkt" id="mkt" title="Borsa di New York, 9:30–16:00 ora di New York. Festività e mezze giornate incluse."><span class="d"></span><span id="mkt-t"><b>Mercato</b></span></span>
+    </header>
+    <div class="sintesi" id="sintesi"></div>
+  </section>
+
+  <nav class="salta" id="salta" aria-label="Sezioni">
+    <button type="button" data-vai="hm" aria-current="true">Mappa</button>
+    <button type="button" data-vai="ar" aria-current="false">News spiegate</button>
+    <button type="button" data-vai="mc" aria-current="false">Macro</button>
+    <button type="button" data-vai="ct" aria-current="false">Chi muove il Nasdaq</button>
+    <button type="button" data-vai="lv" aria-current="false">Livelli</button>
+    <button type="button" data-vai="gap" aria-current="false">Gap</button>
+    <button type="button" data-vai="idx" aria-current="false">Indici</button>
+    <button type="button" data-vai="pz" aria-current="false">Chi si muove</button>
+    <button type="button" data-vai="nw" aria-current="false">News</button>
+    <button type="button" data-vai="tr" aria-current="false">Trimestrali</button>
+    <button type="button" data-vai="cal" aria-current="false">Calendario</button>
+  </nav>
+
+  <!-- 1. Mappa del mercato -->
+  <section class="panel" data-sec="hm">
+    <div class="ph">
+      <h2>Mappa del mercato</h2>
+      <span class="note" id="hm-note"></span>
+      <div class="filters">
+        <button class="seg" type="button" data-hmi="S" aria-pressed="true">S&amp;P 500</button>
+        <button class="seg" type="button" data-hmi="N" aria-pressed="false">Nasdaq 100</button>
+        <input type="search" id="hm-q" placeholder="Trova un titolo" aria-label="Trova un titolo">
+        <button class="ghost" type="button" id="hm-full">Schermo intero</button>
+      </div>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div class="hm-top" id="hm-top"></div>
+    <div class="hm" id="hm" style="height:560px"></div>
+    <div class="hm-sec" id="hm-sec"></div>
+    <div class="lbl-s" id="hm-fonte">Un riquadro per società, grande quanto la capitalizzazione. Clicca il nome di un settore per ingrandirlo e un titolo per i dettagli. Fonte: Yahoo Finance, azioni dall'ultimo bilancio trimestrale.</div>
+  </section>
+
+  <!-- 2. News spiegate -->
+  <section class="panel" data-sec="ar">
+    <div class="ph">
+      <h2>News spiegate</h2>
+      <span class="note" id="ar-note"></span>
+      <span class="spacer"></span>
+      <div class="filters" id="ar-cat">
+        <button class="seg" type="button" data-arcat="" aria-pressed="true">Tutte</button>
+        <button class="seg" type="button" data-arcat="azionario" aria-pressed="false">Azionario e Nasdaq</button>
+        <button class="seg" type="button" data-arcat="materie" aria-pressed="false">Materie prime</button>
+        <button class="seg" type="button" data-arcat="tassi" aria-pressed="false">Tassi e valute</button>
+        <button class="seg" type="button" data-arcat="crypto" aria-pressed="false">Crypto</button>
+        <button class="seg" type="button" data-arcat="macro" aria-pressed="false">Macro e geopolitica</button>
+        <button class="seg" type="button" data-arcat="review" aria-pressed="false">Market Review</button>
+      </div>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="ar" class="ar"></div>
+    <div class="lbl-s">Articoli scritti con l'AI da fonti web citate in ogni pezzo: informazione, non consiglio di investimento.</div>
+  </section>
+
+  <!-- 3. Macro del giorno -->
+  <section class="panel" data-sec="mc">
+    <div class="ph">
+      <h2>Macro del giorno</h2>
+      <span class="note" id="mc-note"></span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="mc" class="mc"></div>
+    <div class="lbl-s">Analisi preparata con l'AI da fonti web: non è un consiglio di investimento.</div>
+  </section>
+
+  <!-- 4. Chi muove il Nasdaq -->
+  <section class="panel" data-sec="ct">
+    <div class="ph">
+      <h2>Chi muove il Nasdaq</h2>
+      <span class="note" id="ct-note"></span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="ctb" class="ctb"></div>
+    <div class="lbl-s" id="ct-fonte">Punti dell'indice Nasdaq 100 mossi da ogni titolo: peso stimato dalla capitalizzazione (l'indice ufficiale usa pesi corretti, quindi è un'approssimazione) × variazione. NQ si muove quasi uguale.</div>
+  </section>
+
+  <!-- 5. Livelli chiave NQ e ES -->
+  <section class="panel" data-sec="lv">
+    <div class="ph">
+      <h2>Livelli chiave NQ e ES</h2>
+      <span class="note" id="lv-note"></span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="lv" class="lv"></div>
+    <div class="lbl-s">Orari di New York convertiti in ora italiana. Ieri = seduta 15:30–22:00; notte = dalle 00:00 alle 15:30; Asia = 02:00–06:00; Londra = 08:00–11:00; apertura NY = 15:30 (ora italiana, possono slittare di un'ora quando l'ora legale cambia in date diverse). Brinks = candele delle 09:45 e 15:45 italiane (03:45 e 09:45 di New York); "possibile 2ª gamba" = l'estremo del Brinks rifà entro lo 0,12% l'estremo delle 2 ore prima. Vettoriali non recuperate = corpo di una candela PVSRA 200% (5 minuti, ultimi 5 giorni) a cui il prezzo non è ancora tornato. ADR = range medio giornaliero delle ultime 14 sedute. Clicca un riquadro per il grafico con tutto disegnato.</div>
+  </section>
+
+  <!-- 6. Gap di apertura -->
+  <section class="panel" data-sec="gap">
+    <div class="ph">
+      <h2>Gap di apertura</h2>
+      <span class="note" id="gap-note"></span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="gapl" class="rows"></div>
+    <div class="lbl-s">Apertura delle 15:30 contro la chiusura di ieri. La barra dice quanto del gap il prezzo ha già richiuso: piena = gap chiuso.</div>
+  </section>
+
+  <!-- 7. Indici e futures -->
+  <section class="panel" data-sec="idx">
+    <div class="ph">
+      <h2>Indici e futures</h2>
+      <span class="note" id="idx-note"></span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="idx" class="idxgrid"></div>
+  </section>
+
+  <!-- 8. Chi si muove -->
+  <section class="panel" data-sec="pz">
+    <div class="ph">
+      <h2>Chi si muove</h2>
+      <span class="note" id="pz-note"></span>
+      <span class="spacer"></span>
+      <div class="filters" id="pz-tabs">
+        <button class="seg" type="button" data-g="azione" aria-pressed="true">Azioni</button>
+        <button class="seg" type="button" data-g="tutti" aria-pressed="false">Tutto</button>
+        <button class="seg" type="button" data-g="indice" aria-pressed="false">Indici</button>
+        <button class="seg" type="button" data-g="mia" aria-pressed="false">La mia lista</button>
+      </div>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div class="filters" id="pz-filters">
+      <input type="search" id="cerca" placeholder="Cerca simbolo o nome" aria-label="Cerca">
+      <select id="settore" class="sel" aria-label="Settore"><option value="">Tutti i settori</option></select>
+      <button class="seg" type="button" data-s="pct" aria-pressed="true">Chi si muove di più</button>
+      <button class="seg" type="button" data-s="su" aria-pressed="false">Solo rialzi</button>
+      <button class="seg" type="button" data-s="giu" aria-pressed="false">Solo ribassi</button>
+      <button class="seg" type="button" data-s="capd" title="Dalla più grande alla più piccola" aria-pressed="false">Capitalizzazione ↓</button>
+      <button class="seg" type="button" data-s="capu" title="Dalla più piccola alla più grande" aria-pressed="false">Capitalizzazione ↑</button>
+      <button class="seg" type="button" data-s="az" aria-pressed="false">A-Z</button>
+    </div>
+    <div id="rows" class="rows"></div>
+    <button class="ghost piu" type="button" id="pz-piu" hidden></button>
+    <div class="lbl-s">Fonte dei prezzi: Yahoo Finance.</div>
+  </section>
+
+  <!-- 9. News -->
+  <section class="panel" data-sec="nw">
+    <div class="ph">
+      <h2>News</h2>
+      <span class="note" id="nw-note"></span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="nw"></div>
+  </section>
+
+  <!-- 10. Trimestrali -->
+  <section class="panel" data-sec="tr">
+    <div class="ph">
+      <h2>Trimestrali</h2>
+      <span class="note" id="tr-note"></span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="tr"></div>
+  </section>
+
+  <!-- 11. Calendario -->
+  <section class="panel" data-sec="cal">
+    <div class="ph">
+      <h2>Calendario</h2>
+      <span class="note">prossimi eventi ad alto e medio impatto, ora italiana</span>
+      <span class="ptools">
+        <button type="button" data-mv="-1" title="Sposta su">▲</button>
+        <button type="button" data-mv="1" title="Sposta giù">▼</button>
+        <button type="button" data-chiudi="" title="Chiudi o apri">−</button>
+      </span>
+    </div>
+    <div id="cal"></div>
+  </section>
+
+  <footer id="piede">Fonti — prezzi: Yahoo Finance · news: FinancialJuice · trimestrali: calendario Nasdaq · calendario: ForexFactory.Pagina aggiornata a intervalli, non in diretta: l'orario accanto a ogni sezione dice di quando sono i dati. Non è una fonte per eseguire ordini e non è un consiglio finanziario.</footer>
+</div>
+
+<!-- Tooltip treemap -->
+<div class="hm-tip" id="hm-tip" hidden></div>
+
+<!-- Modale lettore articolo -->
+<div class="ar-rd" id="ar-rd" hidden>
+  <div class="box" role="dialog" aria-modal="true" id="ar-rd-box"></div>
+</div>
+
+<!-- Modale grafico / scheda titolo -->
+<div class="graf" id="graf" hidden>
+  <div class="graf-box" role="dialog" aria-modal="true">
+    <div class="graf-top">
+      <b id="graf-t"></b>
+      <span class="spacer"></span>
+      <div class="filters" id="graf-tf" hidden>
+        <button class="seg" type="button" data-tf="1" aria-pressed="false">1m</button>
+        <button class="seg" type="button" data-tf="5" aria-pressed="true">5m</button>
+        <button class="seg" type="button" data-tf="15" aria-pressed="false">15m</button>
+        <button class="seg" type="button" data-tf="60" aria-pressed="false">1h</button>
+        <button class="seg" type="button" data-tf="D" aria-pressed="false">1G</button>
+      </div>
+      <a id="graf-tv" class="ghost" target="_blank" rel="noopener" href="#">Apri su TradingView ↗</a>
+      <button class="ghost" id="graf-x" type="button" aria-label="Chiudi">✕</button>
+    </div>
+    <div id="graf-c" class="graf-c"></div>
+  </div>
+</div>
+
+<script src="lib/lightweight-charts.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- Formattatori italiani ---------- */
+  function fmtNum(v, dec = 2, thousands = true) {
+    if (v === null || v === undefined || Number.isNaN(+v)) return '—';
+    const n = +v;
+    const fixed = Math.abs(n).toFixed(dec);
+    let [ip, dp] = fixed.split('.');
+    if (thousands && (ip.length > 4 || Math.abs(n) >= 10000)) {
+      ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    } else if (thousands && Math.abs(n) >= 1000 && dec === 0) {
+      ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+    const sign = n < 0 ? '-' : '';
+    return dec > 0 ? `${sign}${ip},${dp}` : `${sign}${ip}`;
+  }
+  function fmtPrice(v, sym = '') {
+    if (v === null || v === undefined || Number.isNaN(+v)) return '—';
+    const n = +v;
+    const dec = (sym === 'VIX' || sym === '^VIX' || Math.abs(n) < 500) ? 2 : 2;
+    const useDot = Math.abs(n) >= 10000 || (sym === 'NQ=F' || sym === '^NDX' || sym === 'NQ' || sym === 'NDX');
+    const fixed = Math.abs(n).toFixed(dec);
+    let [ip, dp] = fixed.split('.');
+    if (useDot && ip.length >= 4) ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${n < 0 ? '-' : ''}${ip},${dp}`;
+  }
+  function fmtPct(v, plus = true) {
+    if (v === null || v === undefined || Number.isNaN(+v)) return '—';
+    const n = +v;
+    const s = n > 0 && plus ? '+' : '';
+    return `${s}${fmtNum(n, 2, false)}%`;
+  }
+  function fmtPts(v) {
+    if (v === null || v === undefined || Number.isNaN(+v)) return '';
+    const n = +v;
+    const abs = Math.abs(n);
+    const dec = abs % 1 === 0 ? 0 : (Math.round(abs * 10) === abs * 10 ? 1 : 2);
+    const s = n > 0 ? '+' : (n < 0 ? '-' : '');
+    const str = Math.abs(n).toFixed(dec).replace('.', ',');
+    return `${s}${str} pt`;
+  }
+  function fmtCap(c) {
+    if (!c || c <= 0) return '—';
+    if (c >= 1e12) return `${fmtNum(c / 1e12, 2, false)} T$`;
+    if (c >= 1e9) return `${Math.round(c / 1e9)} Mld$`;
+    if (c >= 1e6) return `${Math.round(c / 1e6)} Mln$`;
+    return `${Math.round(c)} $`;
+  }
+  function relTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const diff = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+    if (diff < 1) return 'adesso';
+    if (diff < 60) return `${diff} min fa`;
+    const h = Math.floor(diff / 60);
+    if (h < 24) return h === 1 ? '1 ora fa' : `${h} ore fa`;
+    const dd = Math.floor(h / 24);
+    return dd === 1 ? '1 giorno fa' : `${dd} giorni fa`;
+  }
+  function fmtItClock(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+  }
+  function fmtItDateLong(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  function fmtItShortStamp(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const wd = d.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'short' });
+    const day = d.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric' });
+    const mo = d.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', month: 'short' });
+    const tm = fmtItClock(iso);
+    return `${wd} ${day} ${mo}, ${tm}`;
+  }
+
+  /* ---------- Stato mercato NYSE (festività e mezze giornate) ---------- */
+  const NYSE_HOLIDAYS = new Set([
+    '2025-01-01','2025-01-20','2025-02-17','2025-04-18','2025-05-26','2025-06-19','2025-07-04','2025-09-01','2025-11-27','2025-12-25',
+    '2026-01-01','2026-01-19','2026-02-16','2026-04-03','2026-05-25','2026-06-19','2026-07-03','2026-09-07','2026-11-26','2026-12-25',
+    '2027-01-01','2027-01-18','2027-02-15','2027-03-26','2027-05-31','2027-06-18','2027-07-05','2027-09-06','2027-11-25','2027-12-24'
+  ]);
+  const NYSE_HALF = new Set(['2025-07-03','2025-11-28','2025-12-24','2026-11-27','2026-12-24','2027-11-26']);
+  function updateMarketBadge() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+      weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false
+    }).formatToParts(now).reduce((a, p) => (a[p.type] = p.value, a), {});
+    const ymd = `${parts.year}-${parts.month}-${parts.day}`;
+    const wd = parts.weekday;
+    const min = (+parts.hour === 24 ? 0 : +parts.hour) * 60 + (+parts.minute);
+    const openMin = 9 * 60 + 30;
+    const closeMin = NYSE_HALF.has(ymd) ? 13 * 60 : 16 * 60;
+    const isTradingDay = wd !== 'Sat' && wd !== 'Sun' && !NYSE_HOLIDAYS.has(ymd);
+    const isOpen = isTradingDay && min >= openMin && min < closeMin;
+    const mkt = $('#mkt'), mktT = $('#mkt-t');
+    mkt.classList.toggle('on', isOpen);
+    if (isOpen) {
+      const rem = closeMin - min;
+      const h = Math.floor(rem / 60), m = rem % 60;
+      mktT.innerHTML = `<b>Mercato aperto</b> · chiude tra <span class="cd">${h}h ${String(m).padStart(2, '0')}m</span>`;
+    } else {
+      let msg = 'Mercato chiuso';
+      if (isTradingDay && min < openMin) {
+        const rem = openMin - min;
+        msg = `<b>Mercato chiuso</b> · apre tra <span class="cd">${Math.floor(rem / 60)}h ${String(rem % 60).padStart(2, '0')}m</span>`;
+      } else {
+        msg = `<b>Mercato chiuso</b>`;
+      }
+      mktT.innerHTML = msg;
+    }
+  }
+  updateMarketBadge();
+  setInterval(updateMarketBadge, 20000);
+
+  /* ---------- Gestione pannelli (ordine, apertura/chiusura, salto) ---------- */
+  const ORDER_KEY = 'radar_panel_order_v1';
+  const CLOSED_KEY = 'radar_panel_closed_v1';
+  const STARS_KEY = 'radar_watchlist_v1';
+  let stars = new Set(JSON.parse(localStorage.getItem(STARS_KEY) || '[]'));
+
+  function saveOrder() {
+    const order = $$('#wrap > .panel').map(p => p.dataset.sec);
+    localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+  }
+  function syncNavOrder() {
+    const nav = $('#salta');
+    const btns = {};
+    $$('#salta button').forEach(b => (btns[b.dataset.vai] = b));
+    $$('#wrap > .panel').forEach(p => {
+      if (btns[p.dataset.sec]) nav.appendChild(btns[p.dataset.sec]);
+    });
+  }
+  function applySavedPanels() {
+    try {
+      const order = JSON.parse(localStorage.getItem(ORDER_KEY) || 'null');
+      if (Array.isArray(order)) {
+        const wrap = $('#wrap');
+        const piede = $('#piede');
+        order.forEach(sec => {
+          const el = $(`.panel[data-sec="${sec}"]`);
+          if (el) wrap.insertBefore(el, piede);
+        });
+        syncNavOrder();
+      }
+      const closed = new Set(JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]'));
+      $$('#wrap > .panel').forEach(p => {
+        const isClosed = closed.has(p.dataset.sec);
+        p.classList.toggle('chiusa', isClosed);
+        const btn = $('[data-chiudi]', p);
+        if (btn) btn.textContent = isClosed ? '+' : '−';
+      });
+    } catch {}
+  }
+  applySavedPanels();
+
+  $('#wrap').addEventListener('click', e => {
+    const mv = e.target.closest('[data-mv]');
+    if (mv) {
+      const panel = mv.closest('.panel');
+      const dir = +mv.dataset.mv;
+      const panels = $$('#wrap > .panel');
+      const idx = panels.indexOf(panel);
+      const target = panels[idx + dir];
+      if (target) {
+        if (dir < 0) panel.parentNode.insertBefore(panel, target);
+        else panel.parentNode.insertBefore(target, panel);
+        saveOrder();
+        syncNavOrder();
+      }
+      return;
+    }
+    const ch = e.target.closest('[data-chiudi]');
+    if (ch) {
+      const panel = ch.closest('.panel');
+      const closed = panel.classList.toggle('chiusa');
+      ch.textContent = closed ? '+' : '−';
+      const set = new Set(JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]'));
+      if (closed) set.add(panel.dataset.sec);
+      else set.delete(panel.dataset.sec);
+      localStorage.setItem(CLOSED_KEY, JSON.stringify([...set]));
+    }
+  });
+
+  $('#salta').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-vai]');
+    if (!btn) return;
+    const sec = $(`.panel[data-sec="${btn.dataset.vai}"]`);
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  const navObs = new IntersectionObserver(entries => {
+    let best = null;
+    for (const en of entries) if (en.isIntersecting) best = en.target.dataset.sec;
+    if (best) $$('#salta button').forEach(b => b.setAttribute('aria-current', b.dataset.vai === best ? 'true' : 'false'));
+  }, { rootMargin: '-18% 0px -70% 0px' });
+  $$('#wrap > .panel').forEach(p => navObs.observe(p));
+
+  /* ---------- Caricamento JSON (HTTP con fallback file://) ---------- */
+  async function loadJson(file, bundleVar) {
+    try {
+      const r = await fetch(`${file}?t=${Date.now()}`);
+      if (r.ok) return await r.json();
+    } catch {}
+    if (window[bundleVar]) return window[bundleVar];
+    return null;
+  }
+
+  function loadScript(src) {
+    return new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = `${src}?t=${Date.now()}`;
+      s.onload = () => resolve(true);
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+  }
+
+  /* ---------- Stato globale ---------- */
+  let DASH = null;
+  let HEAT = null;
+  let ARTI = null;
+  let MACRO = null;
+  let PV = null;
+  let PVD = null;
+
+  /* ---------- Mappa del mercato (Squarified Treemap) ---------- */
+  let hmIndex = 'S';
+  let hmZoomSector = '';
+  let hmQuery = '';
+
+  function pctColor(p) {
+    const c = Math.max(-3, Math.min(3, +p || 0));
+    let r, g, b;
+    if (c < 0) {
+      const t = (c + 3) / 3; // 0 at -3%, 1 at 0%
+      r = Math.round(205 + (45 - 205) * t);
+      g = Math.round(44 + (45 - 44) * t);
+      b = Math.round(62 + (60 - 62) * t);
+    } else {
+      const t = c / 3; // 0 at 0%, 1 at +3%
+      r = Math.round(45 + (12 - 45) * t);
+      g = Math.round(45 + (138 - 45) * t);
+      b = Math.round(60 + (92 - 60) * t);
+    }
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function squarify(items, x, y, w, h) {
+    const res = [];
+    const total = items.reduce((s, it) => s + Math.max(0, it._w), 0);
+    if (!total || w <= 0 || h <= 0) return res;
+    const area = w * h;
+    const nodes = items
+      .filter(it => it._w > 0)
+      .sort((a, b) => b._w - a._w)
+      .map(it => ({ it, a: (it._w / total) * area }));
+
+    function worst(row, side) {
+      if (!row.length || side <= 0) return Infinity;
+      const sum = row.reduce((s, r) => s + r.a, 0);
+      let mx = 0, mn = Infinity;
+      for (const r of row) { if (r.a > mx) mx = r.a; if (r.a < mn) mn = r.a; }
+      const s2 = sum * sum;
+      const side2 = side * side;
+      return Math.max((side2 * mx) / s2, s2 / (side2 * mn));
+    }
+
+    let rx = x, ry = y, rw = w, rh = h;
+    let row = [];
+    let i = 0;
+    while (i < nodes.length) {
+      const shortSide = Math.min(rw, rh);
+      const next = nodes[i];
+      const test = [...row, next];
+      if (!row.length || worst(test, shortSide) <= worst(row, shortSide)) {
+        row = test;
+        i++;
+      } else {
+        placeRow(row);
+        row = [];
+      }
+    }
+    if (row.length) placeRow(row);
+
+    function placeRow(r) {
+      const sum = r.reduce((s, n) => s + n.a, 0);
+      if (rw >= rh) {
+        const colW = sum / rh;
+        let cy = ry;
+        for (const n of r) {
+          const ch = n.a / colW;
+          res.push({ it: n.it, x: rx, y: cy, w: colW, h: ch });
+          cy += ch;
+        }
+        rx += colW;
+        rw -= colW;
+      } else {
+        const rowH = sum / rw;
+        let cx = rx;
+        for (const n of r) {
+          const cw = n.a / rowH;
+          res.push({ it: n.it, x: cx, y: ry, w: cw, h: rowH });
+          cx += cw;
+        }
+        ry += rowH;
+        rh -= rowH;
+      }
+    }
+    return res;
+  }
+
+  function renderHeatmap() {
+    if (!HEAT || !HEAT.items) return;
+    const allItems = HEAT.items.filter(it => it.c > 0 && (hmIndex === 'S' ? (it.i === 'S' || it.i === 'SN') : (it.i === 'N' || it.i === 'SN')));
+    const secOf = it => it.g || it.t || 'Altro';
+    const items = hmZoomSector ? allItems.filter(it => secOf(it) === hmZoomSector) : allItems;
+    const totalCapAll = allItems.reduce((s, it) => s + it.c, 0);
+    const up = items.filter(it => it.p > 0).length;
+    const dn = items.filter(it => it.p < 0).length;
+    const capSum = items.reduce((s, it) => s + it.c, 0);
+    const wAvg = capSum ? items.reduce((s, it) => s + it.p * it.c, 0) / capSum : 0;
+
+    $('#hm-note').textContent = HEAT.aggiornato ? `prezzi delle ${fmtItClock(HEAT.aggiornato)} · ${relTime(HEAT.aggiornato)}` : '';
+    const backBtn = hmZoomSector ? `<button class="ghost" type="button" id="hm-back" style="min-height:28px;padding:2px 10px;font-size:12.5px">← Tutti i settori</button>` : '';
+    $('#hm-top').innerHTML = `
+      ${backBtn}
+      <span><b>${items.length}</b> società</span>
+      <span><b class="gain">${up}</b> in rialzo</span>
+      <span><b class="loss">${dn}</b> in ribasso</span>
+      <span>media pesata <b class="${wAvg >= 0 ? 'gain' : 'loss'}">${fmtPct(wAvg)}</b></span>
+      <span class="hm-leg">
+        <span class="lbl-s" style="margin-right:8px">Scala dei colori</span>
+        <i style="background:${pctColor(-3)}">-3%</i>
+        <i style="background:${pctColor(-2)}">-2%</i>
+        <i style="background:${pctColor(-1)}">-1%</i>
+        <i style="background:${pctColor(0)}">0%</i>
+        <i style="background:${pctColor(1)}">+1%</i>
+        <i style="background:${pctColor(2)}">+2%</i>
+        <i style="background:${pctColor(3)}">+3%</i>
+      </span>`;
+
+    const hmEl = $('#hm');
+    const W = hmEl.clientWidth || 900;
+    const H = hmEl.closest('.panel:fullscreen') ? Math.max(560, window.innerHeight - 230) : 560;
+    hmEl.style.height = `${H}px`;
+    hmEl.innerHTML = '';
+
+    // Raggruppa per settore
+    const bySec = new Map();
+    for (const it of items) {
+      const gName = secOf(it);
+      if (!bySec.has(gName)) bySec.set(gName, []);
+      bySec.get(gName).push(it);
+    }
+    const secNodes = [...bySec.entries()].map(([g, list]) => {
+      const cap = list.reduce((s, it) => s + it.c, 0);
+      const pct = cap ? list.reduce((s, it) => s + it.p * it.c, 0) / cap : 0;
+      return { g, list, cap, pct, _w: cap };
+    });
+
+    const secBoxes = squarify(secNodes, 0, 0, W, H);
+    const gap = 3;
+    const frag = document.createDocumentFragment();
+
+    for (const sb of secBoxes) {
+      const sw = Math.max(0, sb.w - gap);
+      const sh = Math.max(0, sb.h - gap);
+      if (sw < 16 || sh < 24) continue;
+      const secDiv = document.createElement('div');
+      secDiv.className = 'sett';
+      secDiv.style.cssText = `left:${sb.x.toFixed(1)}px;top:${sb.y.toFixed(1)}px;width:${sw.toFixed(1)}px;height:${sh.toFixed(1)}px`;
+      const hdr = document.createElement('b');
+      hdr.title = `${sb.it.g} ${fmtPct(sb.it.pct)}`;
+      hdr.dataset.hmsec = sb.it.g;
+      hdr.textContent = sw > 95 ? `${sb.it.g} ${fmtPct(sb.it.pct)}` : sb.it.g;
+      secDiv.appendChild(hdr);
+
+      const innerY = 20;
+      const innerH = Math.max(0, sh - innerY);
+      // Sotto-raggruppa per industria se c'è spazio
+      const byInd = new Map();
+      for (const it of sb.it.list) {
+        const ind = it.d || 'Altro';
+        if (!byInd.has(ind)) byInd.set(ind, []);
+        byInd.get(ind).push(it);
+      }
+
+      const useInd = sw > 130 && innerH > 80 && byInd.size > 1;
+      if (useInd) {
+        const indNodes = [...byInd.entries()].map(([d, list]) => ({
+          d, list, _w: list.reduce((s, it) => s + it.c, 0)
+        }));
+        const indBoxes = squarify(indNodes, 0, innerY, sw, innerH);
+        for (const ib of indBoxes) {
+          const iw = Math.max(0, ib.w - 2);
+          const ih = Math.max(0, ib.h - 2);
+          if (iw < 4 || ih < 4) continue;
+          const showIndLabel = iw > 56 && ih > 40;
+          if (showIndLabel) {
+            const il = document.createElement('div');
+            il.className = 'ind';
+            il.style.cssText = `left:${ib.x.toFixed(1)}px;top:${ib.y.toFixed(1)}px;width:${iw.toFixed(1)}px`;
+            il.textContent = ib.it.d;
+            secDiv.appendChild(il);
+          }
+          const cTop = ib.y + (showIndLabel ? 16 : 0);
+          const cH = Math.max(0, ih - (showIndLabel ? 16 : 0));
+          const cNodes = ib.it.list.map(it => ({ ...it, _w: it.c }));
+          placeCells(secDiv, squarify(cNodes, ib.x, cTop, iw, cH), totalCapAll);
+        }
+      } else {
+        const cNodes = sb.it.list.map(it => ({ ...it, _w: it.c }));
+        placeCells(secDiv, squarify(cNodes, 0, innerY, sw, innerH), totalCapAll);
+      }
+      frag.appendChild(secDiv);
+    }
+    hmEl.appendChild(frag);
+    applyHmSearch();
+
+    // Griglia riepilogo settori (sempre su tutto l'indice selezionato)
+    const allBySec = new Map();
+    for (const it of allItems) {
+      const gName = secOf(it);
+      if (!allBySec.has(gName)) allBySec.set(gName, []);
+      allBySec.get(gName).push(it);
+    }
+    const secSummary = [...allBySec.entries()].map(([g, list]) => {
+      const cap = list.reduce((s, it) => s + it.c, 0);
+      const pct = cap ? list.reduce((s, it) => s + it.p * it.c, 0) / cap : 0;
+      return { g, pct };
+    }).sort((a, b) => b.pct - a.pct);
+    const maxSec = Math.max(0.5, ...secSummary.map(s => Math.abs(s.pct)));
+    $('#hm-sec').innerHTML = secSummary.map(s => {
+      const w = Math.min(50, (Math.abs(s.pct) / maxSec) * 50);
+      const cls = s.pct >= 0 ? 'su' : 'giu';
+      const pcls = s.pct >= 0 ? 'gain' : 'loss';
+      return `<button type="button" data-hmsec="${esc(s.g)}"><span>${esc(s.g)}</span><span class="mag"><i class="${cls}" style="width:${w.toFixed(1)}%"></i></span><span class="${pcls}">${fmtPct(s.pct)}</span></button>`;
+    }).join('');
+  }
+
+  function placeCells(parent, cellBoxes, totalCapAll) {
+    const q = hmQuery.trim().toLowerCase();
+    for (const cb of cellBoxes) {
+      const cw = cb.w - 1.5;
+      const ch = cb.h - 1.5;
+      if (cw < 2 || ch < 2) continue;
+      const it = cb.it;
+      const cel = document.createElement('div');
+      cel.className = 'cel';
+      if (q && (it.s.toLowerCase().includes(q) || it.n.toLowerCase().includes(q))) cel.classList.add('tro');
+      cel.dataset.sym = it.s;
+      cel.dataset.capW = totalCapAll ? ((it.c / totalCapAll) * 100).toFixed(2) : '0';
+      cel.style.cssText = `left:${cb.x.toFixed(1)}px;top:${cb.y.toFixed(1)}px;width:${cw.toFixed(1)}px;height:${ch.toFixed(1)}px;background:${pctColor(it.p)}`;
+
+      const minDim = Math.min(cw, ch);
+      if (cw >= 24 && ch >= 16) {
+        const sSize = Math.max(8.5, Math.min(24, minDim * 0.28, cw * 0.24));
+        const pSize = Math.max(8, Math.min(14, sSize * 0.62));
+        const showPct = ch >= 30 && cw >= 32;
+        cel.innerHTML = `<span class="s" style="font-size:${sSize.toFixed(1)}px">${esc(it.s)}</span>${showPct ? `<span class="p" style="font-size:${pSize.toFixed(1)}px">${fmtPct(it.p)}</span>` : ''}`;
+      }
+      parent.appendChild(cel);
+    }
+  }
+
+  function applyHmSearch() {
+    const hmEl = $('#hm');
+    const q = hmQuery.trim().toLowerCase();
+    hmEl.classList.toggle('cerca', !!q);
+    if (!q || !HEAT) return;
+    const map = new Map(HEAT.items.map(it => [it.s, it]));
+    $$('.cel', hmEl).forEach(cel => {
+      const it = map.get(cel.dataset.sym);
+      const hit = it && (it.s.toLowerCase().includes(q) || it.n.toLowerCase().includes(q));
+      cel.classList.toggle('tro', !!hit);
+    });
+  }
+
+  // Eventi treemap
+  const hmPanel = $('.panel[data-sec="hm"]');
+  hmPanel.addEventListener('click', e => {
+    const idxBtn = e.target.closest('[data-hmi]');
+    if (idxBtn) {
+      hmIndex = idxBtn.dataset.hmi;
+      hmZoomSector = '';
+      $$('[data-hmi]', hmPanel).forEach(b => b.setAttribute('aria-pressed', b === idxBtn ? 'true' : 'false'));
+      renderHeatmap();
+      return;
+    }
+    if (e.target.closest('#hm-back')) {
+      hmZoomSector = '';
+      renderHeatmap();
+      return;
+    }
+    const secBtn = e.target.closest('[data-hmsec]');
+    if (secBtn) {
+      const g = secBtn.dataset.hmsec;
+      hmZoomSector = hmZoomSector === g ? '' : g;
+      renderHeatmap();
+      return;
+    }
+    const cel = e.target.closest('.cel');
+    if (cel) openChartOrCard(cel.dataset.sym);
+  });
+
+  $('#hm-q').addEventListener('input', e => { hmQuery = e.target.value; applyHmSearch(); });
+  $('#hm-full').addEventListener('click', () => {
+    if (!document.fullscreenElement) hmPanel.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+  document.addEventListener('fullscreenchange', () => setTimeout(renderHeatmap, 80));
+  window.addEventListener('resize', () => {
+    clearTimeout(window.__hmRt);
+    window.__hmRt = setTimeout(renderHeatmap, 150);
+  });
+
+  // Tooltip hover treemap
+  const tip = $('#hm-tip');
+  $('#hm').addEventListener('mousemove', e => {
+    const cel = e.target.closest('.cel');
+    if (!cel || !HEAT) { tip.hidden = true; return; }
+    const it = HEAT.items.find(x => x.s === cel.dataset.sym);
+    if (!it) { tip.hidden = true; return; }
+    const cls = it.p >= 0 ? 'gain' : 'loss';
+    tip.innerHTML = `
+      <div class="r1"><span>${esc(it.s)}</span><span class="${cls}">${fmtPct(it.p)}</span></div>
+      <div>${esc(it.n)}</div>
+      <div class="muted">${esc(it.g || it.t || '—')} · ${esc(it.d || '—')}</div>
+      <hr>
+      <div class="r2"><span class="muted">Prezzo</span><b>${fmtPrice(it.l)} $</b></div>
+      <div class="r2"><span class="muted">Capitalizzazione</span><b>${fmtCap(it.c)}</b></div>
+      <div class="r2"><span class="muted">Peso nella mappa</span><b>${fmtNum(cel.dataset.capW || 0, 1, false)}%</b></div>`;
+    tip.hidden = false;
+    const tx = Math.min(window.innerWidth - 285, e.clientX + 16);
+    const ty = Math.min(window.innerHeight - 190, e.clientY + 16);
+    tip.style.left = `${Math.max(8, tx)}px`;
+    tip.style.top = `${Math.max(8, ty)}px`;
+  });
+  $('#hm').addEventListener('mouseleave', () => { tip.hidden = true; });
+
+  /* ---------- News spiegate ---------- */
+  const CAT_LABELS = {
+    azionario: 'Azionario e Nasdaq',
+    materie: 'Materie prime',
+    tassi: 'Tassi e valute',
+    crypto: 'Crypto',
+    macro: 'Macro e geopolitica',
+    review: 'Market Review'
+  };
+  const CAT_ICONS = {
+    macro: '<svg viewBox="0 0 25 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12.5" cy="12" r="9"></circle><path d="M3.5 12h18M12.5 3c2.6 3 2.6 15 0 18M12.5 3c-2.6 3-2.6 15 0 18"></path></svg>',
+    materie: '<svg viewBox="0 0 25 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l3-8h14l3 8z"></path><path d="M7 10l2-5h8l2 5"></path></svg>',
+    tassi: '<svg viewBox="0 0 25 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19L19 5"></path><circle cx="7" cy="7" r="2.5"></circle><circle cx="18" cy="17" r="2.5"></circle></svg>',
+    azionario: '<svg viewBox="0 0 25 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h17"></path><path d="M7 16v-5M12 16V7M17 16v-8"></path></svg>',
+    crypto: '<svg viewBox="0 0 25 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12.5" cy="12" r="8"></circle><path d="M10 8.5h4a2 2 0 0 1 0 4h-4m0-4v7m0-3.5h4.5a2 2 0 0 1 0 4H10"></path></svg>',
+    review: '<svg viewBox="0 0 25 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="15" height="16" rx="2"></rect><path d="M9 9h7M9 13h7M9 17h4"></path></svg>'
+  };
+
+  let arCat = '';
+  let arPage = 1;
+  const AR_PER_PAGE = 8;
+
+  function renderArticles() {
+    if (!ARTI || !ARTI.articoli) return;
+    const list = ARTI.articoli;
+    $('#ar-note').innerHTML = `<span class="ar-live">LIVE</span> ${list.length} articoli · aggiornato ${relTime(ARTI.aggiornato)} · 4 volte al giorno nei feriali`;
+
+    const arEl = $('#ar');
+    if (!arCat) {
+      const top4 = list.slice(0, 4);
+      const latest = list.slice(4, 14);
+      const review = list.find(a => a.categoria === 'review');
+      const cols = ['azionario', 'materie', 'tassi', 'crypto', 'macro'];
+      const totalPages = Math.max(1, Math.ceil(list.length / AR_PER_PAGE));
+      arPage = Math.min(arPage, totalPages);
+      const slice = list.slice((arPage - 1) * AR_PER_PAGE, arPage * AR_PER_PAGE);
+
+      arEl.innerHTML = `
+        <div class="ar-top">
+          <div class="ar-lead">
+            ${top4.map((a, idx) => `
+              <div class="ar-ev ${idx === 0 ? 'first' : ''}" data-ar="${esc(a.id)}">
+                <div class="ar-ic ${a.categoria} ${idx === 0 ? 'big' : ''}" aria-hidden="true">${CAT_ICONS[a.categoria] || CAT_ICONS.macro}</div>
+                <span class="ar-tag ${a.breaking ? 'br' : ''}">${a.breaking ? 'Breaking · ' : ''}${esc(CAT_LABELS[a.categoria] || a.categoria)}</span>
+                <h3>${esc(a.titolo)}</h3>
+                <p>${esc(a.sottotitolo)}</p>
+                <span class="lbl-s">${esc(fmtItShortStamp(a.t))}</span>
+              </div>`).join('')}
+            ${review ? `
+              <div class="ar-rv first" data-ar="${esc(review.id)}" style="grid-column:1 / -1">
+                <div class="ar-ic review" aria-hidden="true">${CAT_ICONS.review}</div>
+                <div>
+                  <span class="ar-tag">Market Review · ${esc(fmtItShortStamp(review.t))}</span>
+                  <b>${esc(review.titolo)}</b>
+                  <span class="lbl-s">${esc(review.sottotitolo)}</span>
+                </div>
+              </div>` : ''}
+          </div>
+          <div>
+            <div class="lbl-s" style="margin-bottom:8px;font-weight:600;color:var(--fg)">Ultime</div>
+            <ul class="ar-ult">
+              ${latest.map(a => `<li data-ar="${esc(a.id)}"><b>${esc(a.titolo)}</b> <span class="lbl-s">· ${esc(fmtItClock(a.t))}</span></li>`).join('')}
+            </ul>
+          </div>
+        </div>
+        <div class="ar-blk">
+          ${cols.map(c => {
+            const sub = list.filter(a => a.categoria === c).slice(0, 3);
+            return `<div class="ar-col">
+              <div class="h"><b>${esc(CAT_LABELS[c])}</b><button type="button" data-arcat="${c}">Tutto →</button></div>
+              ${sub.map(a => `<div class="ar-card" data-ar="${esc(a.id)}"><b>${esc(a.titolo)}</b><span>${esc(fmtItShortStamp(a.t))}</span></div>`).join('')}
+            </div>`;
+          }).join('')}
+        </div>
+        <div>
+          <div class="lbl-s" style="font-weight:600;color:var(--fg);margin-bottom:4px">Tutte le news</div>
+          <div class="ar-feed">${renderArFeedItems(slice)}</div>
+          <div class="ar-pg">
+            <button class="ghost" type="button" data-arpg="-1" ${arPage <= 1 ? 'disabled' : ''}>←</button>
+            <span>Pagina ${arPage} di ${totalPages}</span>
+            <button class="ghost" type="button" data-arpg="1" ${arPage >= totalPages ? 'disabled' : ''}>→</button>
+          </div>
+        </div>`;
+    } else {
+      const filtered = list.filter(a => a.categoria === arCat);
+      const totalPages = Math.max(1, Math.ceil(filtered.length / AR_PER_PAGE));
+      arPage = Math.min(arPage, totalPages);
+      const slice = filtered.slice((arPage - 1) * AR_PER_PAGE, arPage * AR_PER_PAGE);
+      arEl.innerHTML = `
+        <div class="lbl-s">${esc(CAT_LABELS[arCat] || arCat)}</div>
+        <div class="ar-feed">${slice.length ? renderArFeedItems(slice) : '<div class="empty">Nessun articolo in questa categoria.</div>'}</div>
+        <div class="ar-pg">
+          <button class="ghost" type="button" data-arpg="-1" ${arPage <= 1 ? 'disabled' : ''}>←</button>
+          <span>Pagina ${arPage} di ${totalPages}</span>
+          <button class="ghost" type="button" data-arpg="1" ${arPage >= totalPages ? 'disabled' : ''}>→</button>
+        </div>`;
+    }
+  }
+
+  function renderArFeedItems(items) {
+    return items.map(a => `
+      <div class="it" data-ar="${esc(a.id)}">
+        <div class="ar-ic ${esc(a.categoria)}" aria-hidden="true">${CAT_ICONS[a.categoria] || CAT_ICONS.macro}</div>
+        <div>
+          <span class="ar-tag ${a.breaking ? 'br' : ''}">${a.breaking ? 'Breaking · ' : ''}${esc(CAT_LABELS[a.categoria] || a.categoria)} · ${esc(fmtItShortStamp(a.t))}</span>
+          <b>${esc(a.titolo)}</b>
+          <span class="lbl-s">${esc(a.sottotitolo)}</span>
+        </div>
+      </div>`).join('');
+  }
+
+  function openArticle(id) {
+    if (!ARTI) return;
+    const a = ARTI.articoli.find(x => x.id === id);
+    if (!a) return;
+    const box = $('#ar-rd-box');
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <span class="ar-tag ${a.breaking ? 'br' : ''}">${a.breaking ? 'Breaking · ' : ''}${esc(CAT_LABELS[a.categoria] || a.categoria)} · ${esc(fmtItShortStamp(a.t))}</span>
+        <button class="ghost" type="button" data-arx="" aria-label="Chiudi">✕</button>
+      </div>
+      <h3>${esc(a.titolo)}</h3>
+      <p class="muted">${esc(a.sottotitolo)}</p>
+      ${(a.testo || []).map(p => `<p>${esc(p)}</p>`).join('')}
+      ${a.perche ? `<p><b>Perché conta.</b> ${esc(a.perche)}</p>` : ''}
+      ${a.livelli && a.livelli.length ? `<div class="lv"><b>Livelli da guardare</b><br>${a.livelli.map(l => esc(l)).join('<br>')}</div>` : ''}
+      ${a.fonti && a.fonti.length ? `<div class="lbl-s">Fonti</div><ul style="margin:0 0 0 18px;padding:0;font-size:12.5px">${a.fonti.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titolo)}</a></li>`).join('')}</ul>` : ''}`;
+    $('#ar-rd').hidden = false;
+  }
+
+  $('.panel[data-sec="ar"]').addEventListener('click', e => {
+    const cat = e.target.closest('[data-arcat]');
+    if (cat) {
+      arCat = cat.dataset.arcat;
+      arPage = 1;
+      $$('#ar-cat button').forEach(b => b.setAttribute('aria-pressed', b.dataset.arcat === arCat ? 'true' : 'false'));
+      renderArticles();
+      return;
+    }
+    const pg = e.target.closest('[data-arpg]');
+    if (pg) { arPage += +pg.dataset.arpg; renderArticles(); return; }
+    const card = e.target.closest('[data-ar]');
+    if (card) openArticle(card.dataset.ar);
+  });
+  $('#ar-rd').addEventListener('click', e => {
+    if (e.target === $('#ar-rd') || e.target.closest('[data-arx]')) $('#ar-rd').hidden = true;
+  });
+
+  /* ---------- Macro del giorno ---------- */
+  function renderMacro() {
+    if (!MACRO) return;
+    $('#mc-note').textContent = `${MACRO.etichetta || ''} · aggiornata ${relTime(MACRO.aggiornato)} · 4 volte al giorno nei feriali`;
+    const dirCls = d => /rialz/i.test(d) ? 'gain' : (/ribass/i.test(d) ? 'loss' : 'muted');
+    $('#mc').innerHTML = `
+      <div class="tit">${esc(MACRO.titolo)}</div>
+      <p class="sin">${esc(MACRO.sintesi)}</p>
+      <div class="mc-bias">
+        ${(MACRO.bias || []).map(b => `
+          <div class="mc-b">
+            <div class="a"><b>${esc(b.asset)}</b><span class="px">${esc(b.prezzo)}</span></div>
+            <span class="dir ${dirCls(b.direzione)}">${esc(b.direzione)}</span>
+            <span class="lv">Supporti ${(b.supporti || []).map(esc).join(' · ')}</span>
+            <span class="lv">Resistenze ${(b.resistenze || []).map(esc).join(' · ')}</span>
+            <span class="nt">${esc(b.nota)}</span>
+          </div>`).join('')}
+      </div>
+      ${MACRO.scenari && MACRO.scenari.length ? `
+        <div class="lbl-s" style="font-weight:600;color:var(--fg)">Scenari sugli eventi del giorno (probabilità stimate)</div>
+        ${MACRO.scenari.map(sc => `
+          <div class="mc-sc">
+            <h3>${esc(sc.titolo)} <span class="lbl-s">· ${esc(sc.quando || '')}</span></h3>
+            <div class="lbl-s">${esc(sc.contesto || '')}</div>
+            ${(sc.casi || []).map(c => `
+              <div class="mc-case">
+                <span class="dot ${esc(c.tipo || 'linea')}"></span>
+                <div><b>${esc(c.nome)}</b> <span class="lbl-s">${esc(c.prob || '')}</span><br><span class="muted">${esc(c.condizione)}</span> → ${esc(c.effetto)}</div>
+              </div>`).join('')}
+          </div>`).join('')}` : ''}
+      ${MACRO.news && MACRO.news.length ? `
+        <details>
+          <summary>News che muovono i mercati (${MACRO.news.length})</summary>
+          <ul style="margin:6px 0 0 18px;padding:0;display:flex;flex-direction:column;gap:5px;font-size:13.5px">
+            ${MACRO.news.map(n => `<li><span class="muted">${esc(n.ora)}</span> <b>${esc(n.titolo)}</b> <span class="muted">· ${esc(n.fonte)}</span></li>`).join('')}
+          </ul>
+        </details>` : ''}
+      ${MACRO.banche && MACRO.banche.length ? `
+        <details>
+          <summary>Banche centrali</summary>
+          <div class="mc-cb" style="margin-top:8px">
+            ${MACRO.banche.map(cb => `
+              <div>
+                <b>${esc(cb.nome)}</b>
+                <span>${esc(cb.tasso)}</span>
+                <span class="muted">${esc(cb.nota)}</span>
+                <span class="lbl-s">prossima riunione ${esc(cb.prossima)}</span>
+              </div>`).join('')}
+          </div>
+        </details>` : ''}
+      ${MACRO.fonti && MACRO.fonti.length ? `
+        <details>
+          <summary>Fonti (${MACRO.fonti.length})</summary>
+          <ul style="margin:6px 0 0 18px;padding:0;font-size:12.5px">
+            ${MACRO.fonti.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titolo)}</a></li>`).join('')}
+          </ul>
+        </details>` : ''}`;
+  }
+
+  /* ---------- Render Dashboard principale ---------- */
+  function renderDashboard() {
+    if (!DASH) return;
+    const updIso = DASH.aggiornato;
+    $('#sub').textContent = `ultimo aggiornamento ${fmtItClock(updIso)} · ${fmtItDateLong(updIso)}`;
+
+    // Sintesi KPIs
+    const kpis = DASH.sintesi || [];
+    const br = DASH.breadth || { up: 0, down: 0, total: 0, avg: 0 };
+    const upW = br.total ? (br.up / br.total) * 100 : 50;
+    const dnW = br.total ? (br.down / br.total) * 100 : 50;
+    $('#sintesi').innerHTML = kpis.map(k => {
+      const cls = k.pct >= 0 ? 'gain' : 'loss';
+      return `<div class="tile"><div class="k">${esc(k.label)}</div><div class="v ${cls}">${fmtPct(k.pct)}</div><div class="s">${fmtPrice(k.last, k.sym)}</div></div>`;
+    }).join('') + `
+      <div class="tile" style="grid-column: 1/-1">
+        <div class="k">Ampiezza del movimento · ${br.total} titoli del Nasdaq 100</div>
+        <div class="breadth"><i class="su" style="width:${upW.toFixed(1)}%"></i><i class="giu" style="width:${dnW.toFixed(1)}%"></i></div>
+        <div class="legenda">
+          <span><b class="gain">${br.up}</b> in rialzo</span>
+          <span><b class="loss">${br.down}</b> in ribasso</span>
+          <span>variazione media <b class="${br.avg >= 0 ? 'gain' : 'loss'}">${fmtPct(br.avg)}</b></span>
+        </div>
+      </div>`;
+
+    // Chi muove il Nasdaq
+    const ctb = DASH.chi_muove_nasdaq || { net: 0, up: [], down: [] };
+    $('#ct-note').textContent = `seduta · in tutto circa ${ctb.net >= 0 ? '+' : ''}${Math.round(ctb.net)} punti`;
+    const maxCtb = Math.max(1, ...ctb.up.map(x => Math.abs(x.pts)), ...ctb.down.map(x => Math.abs(x.pts)));
+    $('#ctb').innerHTML = `
+      <div>
+        <div class="lbl-s">Spingono su</div>
+        ${ctb.up.map(x => `<div class="r" data-graf="${esc(x.s)}"><b class="sym" style="font-family:var(--mono)">${esc(x.s)}</b><div class="b" style="width:${((Math.abs(x.pts) / maxCtb) * 100).toFixed(1)}%;background:var(--gain)"></div><span class="n gain">+${fmtNum(x.pts, 1, false)}</span></div>`).join('')}
+      </div>
+      <div>
+        <div class="lbl-s">Tirano giù</div>
+        ${ctb.down.map(x => `<div class="r" data-graf="${esc(x.s)}"><b class="sym" style="font-family:var(--mono)">${esc(x.s)}</b><div class="b" style="width:${((Math.abs(x.pts) / maxCtb) * 100).toFixed(1)}%;background:var(--loss)"></div><span class="n loss">${fmtNum(x.pts, 1, false)}</span></div>`).join('')}
+      </div>`;
+
+    // Livelli chiave NQ e ES
+    const lvData = DASH.livelli || [];
+    $('#lv-note').textContent = `alle ${fmtItClock(updIso)} · ${relTime(updIso)}`;
+    $('#lv').innerHTML = lvData.map(box => {
+      const p = box.last;
+      return `<div class="box" data-graf="${esc(box.sym)}" style="cursor:pointer">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><b>${esc(box.title)}</b><span class="lbl-s">${fmtPrice(p, box.sym)}</span></div>
+        <table><tbody>
+          ${(box.rows || []).map(r => {
+            if (r.qui) return `<tr class="qui"><td>▶ Prezzo adesso</td><td class="n">${fmtPrice(p, box.sym)}</td><td class="n muted" style="width:80px"></td></tr>`;
+            const diff = p - r.val;
+            const cls = diff > 0 ? 'gain' : (diff < 0 ? 'loss' : 'muted');
+            return `<tr><td>${esc(r.label)}</td><td class="n">${fmtPrice(r.val, box.sym)}</td><td class="n ${cls}" style="width:80px">${diff === 0 ? '0 pt' : fmtPts(diff)}</td></tr>`;
+          }).join('')}
+        </tbody></table>
+        ${box.adr ? `
+          <div class="lbl-s" style="margin:6px 0 2px">ADR 14 giorni ${fmtNum(box.adr.adr14)} pt · oggi ${fmtNum(box.adr.today)} pt = <b>${box.adr.pct}% dell'ADR</b> · ${box.adr.pct < 85 ? 'ancora spazio' : 'range esteso'}</div>
+          <div class="fb" style="width:100%"><i style="width:${Math.min(100, box.adr.pct)}%"></i></div>` : ''}
+        ${(box.brinks || []).map(br => `
+          <div class="lbl-s" style="margin-top:6px"><b style="color:var(--todo)">${esc(br.label)}</b> ${fmtPrice(br.l, box.sym)}–${fmtPrice(br.h, box.sym)} · ${esc(br.pattern)} · <span class="${br.dir === 'up' ? 'gain' : (br.dir === 'dn' ? 'loss' : 'muted')}">${esc(br.status)}</span></div>`).join('')}
+        ${box.vettoriali && box.vettoriali.length ? `
+          <div class="lbl-s" style="margin-top:6px"><b>Vettoriali 200% non recuperate</b></div>
+          ${box.vettoriali.map(v => {
+            const diff = p - (v.dir === 'up' ? v.h : v.l);
+            return `<div class="lbl-s"><span class="${v.dir === 'up' ? 'gain' : 'loss'}">${v.dir === 'up' ? '▲' : '▼'}</span> ${fmtPrice(v.l, box.sym)}–${fmtPrice(v.h, box.sym)} · ${esc(v.when)} · ${fmtPts(diff)}</div>`;
+          }).join('')}` : ''}
+      </div>`;
+    }).join('');
+
+    // Gap di apertura
+    const gaps = DASH.gaps || [];
+    $('#gap-note').textContent = `${DASH.gaps_total || gaps.length} titoli con gap · i ${gaps.length} più grandi`;
+    $('#gapl').innerHTML = gaps.length ? gaps.map(g => {
+      const cls = g.gap >= 0 ? 'gain' : 'loss';
+      return `<div class="gaprow" data-graf="${esc(g.s)}">
+        <span class="sym">${esc(g.s)}</span>
+        <span class="lbl-s">aperto a ${fmtPrice(g.open)} · ieri ${fmtPrice(g.prev)} · adesso ${fmtPrice(g.last)}</span>
+        <span class="n ${cls}">gap ${fmtPct(g.gap)}</span>
+        <span class="fbw"><span class="fb" title="${g.fill}% del gap richiuso"><i style="width:${g.fill}%"></i></span><span class="lbl-s">${g.fill >= 100 ? 'gap chiuso' : `${g.fill}% richiuso`}</span></span>
+      </div>`;
+    }).join('') : '<div class="empty">Nessun gap significativo rilevato oggi.</div>';
+
+    // Indici e futures
+    const idxs = DASH.indici || [];
+    $('#idx-note').textContent = `alle ${fmtItClock(updIso)} · ${relTime(updIso)}`;
+    $('#idx').innerHTML = idxs.map(x => {
+      const cls = x.pct >= 0 ? 'gain' : 'loss';
+      const pos = x.max > x.min ? Math.max(0, Math.min(100, ((x.last - x.min) / (x.max - x.min)) * 100)) : 50;
+      return `<div class="idx ${x.pct >= 0 ? 'su' : 'giu'}" data-graf="${esc(x.sym)}">
+        <div class="n1"><span class="sym">${esc(x.short)}</span><span class="nome">${esc(x.name)}</span></div>
+        <div class="n1"><span class="big">${fmtPrice(x.last, x.sym)}</span><span class="p ${cls}">${fmtPct(x.pct)}</span></div>
+        <div class="range" title="minimo ${fmtPrice(x.min, x.sym)} · massimo ${fmtPrice(x.max, x.sym)}"><i style="left:${pos.toFixed(1)}%"></i></div>
+        <div class="lbl-s">min ${fmtPrice(x.min, x.sym)} · max ${fmtPrice(x.max, x.sym)}</div>
+      </div>`;
+    }).join('');
+
+    // Settori in "Chi si muove"
+    const secs = [...new Set((DASH.movers || []).filter(m => m.kind === 'azione' && m.sec).map(m => m.sec))].sort();
+    const sel = $('#settore');
+    const curSel = sel.value;
+    sel.innerHTML = `<option value="">Tutti i settori</option>${secs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}`;
+    sel.value = curSel;
+    $('#pz-note').textContent = `aggiornati alle ${fmtItClock(updIso)} · ${relTime(updIso)}`;
+    renderMovers();
+
+    // News FinancialJuice
+    const news = DASH.news || [];
+    $('#nw-note').textContent = `FinancialJuice · ${relTime(updIso)}`;
+    $('#nw').innerHTML = news.length ? news.map(n => `<div class="nw"><span class="t">${esc(n.t)}</span><span>${esc(n.h)}</span></div>`).join('') : '<div class="empty">Nessuna news recente disponibile.</div>';
+
+    // Trimestrali
+    const tr = DASH.trimestrali || [];
+    $('#tr-note').textContent = DASH.trimestrali_note || 'calendario Nasdaq · aggiornato oggi';
+    $('#tr').innerHTML = tr.length ? tr.map(t => `<div class="ev"><span class="t">${esc(t.date)}</span><span class="imp medio"></span><span><span class="sym">${esc(t.sym)}</span> ${esc(t.name)}</span><span class="val">${esc(t.when || '')}</span></div>`).join('') :
+      '<div class="empty">Nessuna trimestrale in programma nei prossimi giorni fra quelle che muovono gli indici.</div>';
+
+    // Calendario ForexFactory
+    const cal = DASH.calendario || [];
+    const byDay = new Map();
+    for (const ev of cal) {
+      if (!byDay.has(ev.day)) byDay.set(ev.day, []);
+      byDay.get(ev.day).push(ev);
+    }
+    $('#cal').innerHTML = cal.length ? [...byDay.entries()].map(([day, list]) => `
+      <div class="day">${esc(day)}</div>
+      ${list.map(ev => {
+        const valParts = [];
+        if (ev.forecast) valParts.push(`attesa ${esc(ev.forecast)}`);
+        if (ev.previous) valParts.push(`prec. ${esc(ev.previous)}`);
+        let surp = '';
+        if (ev.actual) {
+          const sCls = ev.actual_dir === 'up' ? 'su' : (ev.actual_dir === 'dn' ? 'giu' : '');
+          surp = `<span class="att ${sCls}">${esc(ev.actual)}</span>`;
+        }
+        return `<div class="ev"><span class="t">${esc(ev.time)}</span><span class="imp ${esc(ev.imp)}"></span><span><span class="cc">${esc(ev.cc)}</span> ${esc(ev.title)}</span><span class="val">${valParts.join(' · ')} ${surp}</span></div>`;
+      }).join('')}`).join('') : '<div class="empty">Nessun evento ad alto o medio impatto nei prossimi giorni.</div>';
+  }
+
+  /* ---------- Chi si muove ---------- */
+  let pzGroup = 'azione';
+  let pzSort = 'pct';
+  let pzQuery = '';
+  let pzSec = '';
+  let pzAll = false;
+
+  function renderMovers() {
+    if (!DASH || !DASH.movers) return;
+    let list = DASH.movers.slice();
+    if (pzGroup === 'azione') list = list.filter(m => m.kind === 'azione');
+    else if (pzGroup === 'indice') list = list.filter(m => m.kind === 'indice');
+    else if (pzGroup === 'mia') list = list.filter(m => stars.has(m.s));
+
+    if (pzSec) list = list.filter(m => m.sec === pzSec);
+    if (pzQuery) {
+      const q = pzQuery.toLowerCase();
+      list = list.filter(m => m.s.toLowerCase().includes(q) || m.n.toLowerCase().includes(q));
+    }
+    if (pzSort === 'su') list = list.filter(m => m.pct > 0).sort((a, b) => b.pct - a.pct);
+    else if (pzSort === 'giu') list = list.filter(m => m.pct < 0).sort((a, b) => a.pct - b.pct);
+    else if (pzSort === 'capd') list = list.sort((a, b) => (b.cap || 0) - (a.cap || 0));
+    else if (pzSort === 'capu') list = list.sort((a, b) => (a.cap || 0) - (b.cap || 0));
+    else if (pzSort === 'az') list = list.sort((a, b) => a.s.localeCompare(b.s));
+    else list = list.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+
+    const total = list.length;
+    const shown = pzAll ? list : list.slice(0, 25);
+    const maxAbs = Math.max(2, ...list.map(m => Math.abs(m.pct)));
+
+    $('#rows').innerHTML = shown.length ? shown.map(m => {
+      const isStar = stars.has(m.s);
+      const cls = m.pct >= 0 ? 'gain' : 'loss';
+      const barW = Math.min(50, (Math.abs(m.pct) / maxAbs) * 50);
+      const rangePos = m.max > m.min ? Math.max(0, Math.min(100, ((m.last - m.min) / (m.max - m.min)) * 100)) : 50;
+      const meta = m.kind === 'azione' ? `${m.n} · ${fmtCap(m.cap)} · ${m.sec}` : m.n;
+      const badges = [];
+      if (m.pv === 200) badges.push(`<span class="mini" style="color:var(--${m.pv_dir === 'up' ? 'gain' : 'loss'})" title="ultima candela a 5 minuti chiusa è una candela vettoriale PVSRA 200%">PVSRA 200% ${m.pv_dir === 'up' ? '▲' : '▼'}</span>`);
+      else if (m.pv === 150) badges.push(`<span class="mini" style="color:${m.pv_dir === 'up' ? '#60a5fa' : '#f472b6'}" title="ultima candela a 5 minuti chiusa è una candela vettoriale PVSRA 150%">PVSRA 150% ${m.pv_dir === 'up' ? '▲' : '▼'}</span>`);
+      if (m.volx && m.volx >= 1.5) badges.push(`<span class="mini" style="color:var(--todo)" title="volume ${fmtNum(m.volx, 2, false)} volte la media dei 20 giorni">vol ×${fmtNum(m.volx, 1, false)}</span>`);
+      return `<div class="row" data-graf="${esc(m.s)}">
+        <button class="star" type="button" data-star="${esc(m.s)}" aria-pressed="${isStar}" aria-label="Aggiungi o togli dalla mia lista">${isStar ? '★' : '☆'}</button>
+        <div class="who"><span class="sym">${esc(m.s)}</span><div class="nome">${esc(meta)}</div>${badges.length ? `<div>${badges.join('')}</div>` : ''}</div>
+        <div class="last">${fmtPrice(m.last, m.s)}</div>
+        <div class="pct ${cls}">${fmtPct(m.pct)}</div>
+        <div class="mag" title="minimo ${fmtPrice(m.min, m.s)} · massimo ${fmtPrice(m.max, m.s)}"><i class="${m.pct >= 0 ? 'su' : 'giu'}" style="width:${barW.toFixed(2)}%"></i><u style="left:${rangePos.toFixed(1)}%"></u></div>
+      </div>`;
+    }).join('') : `<div class="empty">${pzGroup === 'mia' ? 'Nessun titolo salvato nella tua lista. Clicca ☆ accanto a un simbolo per aggiungerlo.' : 'Nessun risultato trovato.'}</div>`;
+
+    const piuBtn = $('#pz-piu');
+    if (total > 25) {
+      piuBtn.hidden = false;
+      piuBtn.textContent = pzAll ? 'Mostra solo i primi 25' : `Mostra tutti e ${total}`;
+    } else {
+      piuBtn.hidden = true;
+    }
+  }
+
+  $('.panel[data-sec="pz"]').addEventListener('click', e => {
+    const star = e.target.closest('[data-star]');
+    if (star) {
+      e.stopPropagation();
+      const s = star.dataset.star;
+      if (stars.has(s)) stars.delete(s); else stars.add(s);
+      localStorage.setItem(STARS_KEY, JSON.stringify([...stars]));
+      renderMovers();
+      return;
+    }
+    const g = e.target.closest('[data-g]');
+    if (g) {
+      pzGroup = g.dataset.g;
+      $$('#pz-tabs [data-g]').forEach(b => b.setAttribute('aria-pressed', b === g ? 'true' : 'false'));
+      renderMovers();
+      return;
+    }
+    const sb = e.target.closest('[data-s]');
+    if (sb) {
+      pzSort = sb.dataset.s;
+      $$('#pz-filters [data-s]').forEach(b => b.setAttribute('aria-pressed', b === sb ? 'true' : 'false'));
+      renderMovers();
+      return;
+    }
+    if (e.target.closest('#pz-piu')) { pzAll = !pzAll; renderMovers(); }
+  });
+  $('#cerca').addEventListener('input', e => { pzQuery = e.target.value; renderMovers(); });
+  $('#settore').addEventListener('change', e => { pzSec = e.target.value; renderMovers(); });
+
+  /* ---------- Modale Grafico PVSRA & Scheda titolo ---------- */
+  let chartInst = null;
+  let currentSym = '';
+  let currentTf = '5';
+  const ovState = { sess: true, br: true, lv: true, vt: true, ema: true };
+
+  function tvUrl(sym) {
+    const map = { 'NQ=F': 'CME_MINI:NQ1!', 'ES=F': 'CME_MINI:ES1!', 'GC=F': 'COMEX:GC1!', '^NDX': 'NASDAQ:NDX', '^GSPC': 'SP:SPX', '^VIX': 'TVC:VIX', 'DX-Y.NYB': 'TVC:DXY' };
+    return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(map[sym] || sym)}`;
+  }
+
+  function decodeBars(entry, isDaily) {
+    const t0 = entry.t0;
+    const mult = isDaily ? 86400 : 60;
+    return (entry.b || []).map(row => ({
+      time: t0 + row[0] * mult,
+      open: row[1],
+      high: row[2],
+      low: row[3],
+      close: row[4],
+      volume: row[5] || 0
+    }));
+  }
+
+  function aggregateBars(bars, tfMin) {
+    if (tfMin === 1) return bars;
+    const step = tfMin * 60;
+    const out = [];
+    let cur = null;
+    for (const b of bars) {
+      const bucket = Math.floor(b.time / step) * step;
+      if (!cur || cur.time !== bucket) {
+        if (cur) out.push(cur);
+        cur = { time: bucket, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
+      } else {
+        if (b.high > cur.high) cur.high = b.high;
+        if (b.low < cur.low) cur.low = b.low;
+        cur.close = b.close;
+        cur.volume += b.volume;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function calcEma(bars, period) {
+    const k = 2 / (period + 1);
+    const out = [];
+    let ema = null;
+    for (let i = 0; i < bars.length; i++) {
+      const c = bars[i].close;
+      ema = ema === null ? c : (c * k + ema * (1 - k));
+      out.push({ time: bars[i].time, value: ema });
+    }
+    return out;
+  }
+
+  function applyPvsraColors(bars) {
+    return bars.map((b, i) => {
+      let avg = 0;
+      const start = Math.max(0, i - 10);
+      const cnt = i - start;
+      if (cnt > 0) {
+        for (let j = start; j < i; j++) avg += bars[j].volume;
+        avg /= cnt;
+      }
+      const bull = b.close >= b.open;
+      const ratio = avg > 0 && b.volume > 0 ? b.volume / avg : 0;
+      let color = bull ? '#d1d5db' : '#52526b';
+      if (ratio >= 2.0) color = bull ? '#00e676' : '#ff1744';
+      else if (ratio >= 1.5) color = bull ? '#2962ff' : '#e040fb';
+      return { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, color, borderColor: color, wickColor: color };
+    });
+  }
+
+  function itHourMinute(unixSec) {
+    const d = new Date(unixSec * 1000);
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false
+    }).formatToParts(d).reduce((a, p) => (a[p.type] = p.value, a), {});
+    return {
+      ymd: `${parts.year}-${parts.month}-${parts.day}`,
+      min: (+parts.hour === 24 ? 0 : +parts.hour) * 60 + (+parts.minute)
+    };
+  }
+
+  /* Primitiva custom Lightweight Charts v4 per Sessioni e Brinks */
+  class PvsraBgPrimitive {
+    constructor(bars, showSess, showBrinks) {
+      this._bars = bars;
+      this._showSess = showSess;
+      this._showBrinks = showBrinks;
+      this._chart = null;
+      this._series = null;
+    }
+    attached({ chart, series }) { this._chart = chart; this._series = series; }
+    detached() { this._chart = null; this._series = null; }
+    paneViews() {
+      const self = this;
+      return [{
+        zOrder: () => 'bottom',
+        renderer: () => ({
+          draw(target) {
+            if (!self._chart || !self._series || !self._bars.length) return;
+            target.useBitmapCoordinateSpace(scope => {
+              const ctx = scope.context;
+              const ts = self._chart.timeScale();
+              const H = scope.bitmapSize.height;
+              const W = scope.bitmapSize.width;
+              const hr = scope.horizontalPixelRatio;
+              const vr = scope.verticalPixelRatio;
+
+              if (self._showSess) {
+                for (let i = 0; i < self._bars.length; i++) {
+                  const b = self._bars[i];
+                  const { min } = itHourMinute(b.time);
+                  let fill = null;
+                  if (min >= 120 && min < 360) fill = 'rgba(0, 188, 212, 0.08)';        // Asia 02:00-06:00
+                  else if (min >= 480 && min < 660) fill = 'rgba(224, 64, 251, 0.08)';   // Londra 08:00-11:00
+                  else if (min >= 870 && min < 1050) fill = 'rgba(255, 152, 0, 0.11)';   // Londra+NY 14:30-17:30
+                  else if (min >= 1050 && min < 1320) fill = 'rgba(41, 98, 255, 0.08)'; // NY 15:30-22:00
+                  if (!fill) continue;
+                  const x1 = ts.timeToCoordinate(b.time);
+                  if (x1 === null) continue;
+                  const nextX = i + 1 < self._bars.length ? ts.timeToCoordinate(self._bars[i + 1].time) : null;
+                  const bw = nextX !== null ? Math.max(2, nextX - x1) : 6;
+                  ctx.fillStyle = fill;
+                  ctx.fillRect(x1 * hr, 0, bw * hr, H);
+                }
+              }
+
+              if (self._showBrinks) {
+                for (let i = 0; i < self._bars.length; i++) {
+                  const b = self._bars[i];
+                  const { min } = itHourMinute(b.time);
+                  if (min !== 585 && min !== 945) continue; // 09:45 e 15:45 IT
+                  const x1 = ts.timeToCoordinate(b.time);
+                  const yH = self._series.priceToCoordinate(b.high);
+                  const yL = self._series.priceToCoordinate(b.low);
+                  if (x1 === null || yH === null || yL === null) continue;
+                  const endIdx = Math.min(self._bars.length - 1, i + 18);
+                  const x2 = ts.timeToCoordinate(self._bars[endIdx].time) ?? (x1 + 90);
+                  ctx.save();
+                  ctx.strokeStyle = '#ffb300';
+                  ctx.lineWidth = 1.4 * vr;
+                  ctx.fillStyle = 'rgba(255, 179, 0, 0.10)';
+                  const rx = x1 * hr, ry = yH * vr, rw = Math.max(20 * hr, (x2 - x1) * hr), rh = Math.max(2 * vr, (yL - yH) * vr);
+                  ctx.fillRect(rx, ry, rw, rh);
+                  ctx.strokeRect(rx, ry, rw, rh);
+                  ctx.fillStyle = '#ffb300';
+                  ctx.font = `${Math.round(10 * vr)}px Inter, sans-serif`;
+                  ctx.fillText(min === 585 ? 'BRINKS 09:45' : 'BRINKS 15:45', rx + 3 * hr, Math.max(12 * vr, ry - 4 * vr));
+                  ctx.restore();
+                }
+              }
+            });
+          }
+        })
+      }];
+    }
+  }
+
+  async function ensurePvData(isDaily) {
+    if (isDaily) {
+      if (!PVD) PVD = await loadJson('pvd.json', '__RADAR_PVD__');
+      if (!PVD) { await loadScript('pvd_bundle.js'); PVD = window.__RADAR_PVD__ || null; }
+      return PVD;
+    }
+    if (!PV) PV = await loadJson('pv.json', '__RADAR_PV__');
+    if (!PV) { await loadScript('pv_bundle.js'); PV = window.__RADAR_PV__ || null; }
+    return PV;
+  }
+
+  async function openChartOrCard(sym) {
+    currentSym = sym;
+    const graf = $('#graf');
+    const c = $('#graf-c');
+    const item = HEAT?.items?.find(x => x.s === sym) || DASH?.movers?.find(x => x.s === sym) || DASH?.indici?.find(x => x.sym === sym);
+    const titleName = item ? (item.n || item.name || '') : '';
+    const shortSym = item?.short || sym;
+    $('#graf-t').textContent = titleName ? `${shortSym} · ${titleName}` : sym;
+    $('#graf-tv').href = tvUrl(sym);
+    graf.hidden = false;
+
+    const pvData = await ensurePvData(currentTf === 'D');
+    const hasChart = !!(pvData?.s?.[sym] || (await ensurePvData(false))?.s?.[sym]);
+    if (!hasChart && item) {
+      $('#graf-tf').hidden = true;
+      if (chartInst) { chartInst.remove(); chartInst = null; }
+      const totalCap = (HEAT?.items || []).filter(x => x.i === 'S' || x.i === 'SN').reduce((s, x) => s + (x.c || 0), 0);
+      const weight = totalCap && item.c ? (item.c / totalCap) * 100 : 0;
+      const pct = item.p ?? item.pct ?? 0;
+      const price = item.l ?? item.last ?? 0;
+      c.innerHTML = `<div class="scheda">
+        <div class="pr">${fmtPrice(price)} $ <small class="${pct >= 0 ? 'gain' : 'loss'}">${fmtPct(pct)}</small></div>
+        <dl>
+          <dt>Settore</dt><dd>${esc(item.g || item.sec || '—')}</dd>
+          <dt>Industria</dt><dd>${esc(item.d || '—')}</dd>
+          <dt>Capitalizzazione</dt><dd>${fmtCap(item.c || item.cap)}</dd>
+          <dt>Peso nella mappa</dt><dd>${fmtNum(weight, 1, false)}%</dd>
+        </dl>
+        <div class="lbl-s">Il grafico con PVSRA e livelli c'è per i titoli del Nasdaq 100 e per i futures. Per questo titolo usa "Apri su TradingView".</div>
+      </div>`;
+      return;
+    }
+
+    $('#graf-tf').hidden = false;
+    await renderChart();
+  }
+
+  async function renderChart() {
+    const c = $('#graf-c');
+    const isDaily = currentTf === 'D';
+    const dataObj = await ensurePvData(isDaily);
+    const entry = dataObj?.s?.[currentSym];
+    if (!entry) {
+      c.innerHTML = '<div class="empty">Dati candlestick non disponibili per questo timeframe.</div>';
+      return;
+    }
+    const raw = decodeBars(entry, isDaily);
+    const tfNum = isDaily ? 1440 : +currentTf;
+    const bars = isDaily ? raw : aggregateBars(raw, tfNum);
+    const tfLabel = isDaily ? 'giornaliero' : (tfNum === 60 ? '1 ora' : `${tfNum} minuti`);
+
+    if (chartInst) { chartInst.remove(); chartInst = null; }
+    c.innerHTML = `<div style="display:flex;flex-direction:column;height:100%">
+      <div class="lbl-s" style="padding:4px 2px"><b>PVSRA ${tfLabel}</b> · <span style="color:#00e676">■</span><span style="color:#ff1744">■</span> 200% (volume climax) · <span style="color:#2962ff">■</span><span style="color:#e040fb">■</span> 150% · aggiornato ${relTime(dataObj.aggiornato)}</div>
+      <div class="lbl-s" style="padding:0 2px">Sessioni: <span style="color:#00bcd4">■</span> Asia · <span style="color:#e040fb">■</span> Londra · <span style="color:#ff9800">■</span> Londra + New York 14:30–17:30 · <span style="color:#2962ff">■</span> New York · <span style="color:#ffb300">━</span> Brinks</div>
+      <div class="filters" id="pv-ov" style="padding:2px 0 4px">
+        <button class="seg" type="button" data-pvov="sess" aria-pressed="${ovState.sess}">Sessioni</button>
+        <button class="seg" type="button" data-pvov="br" aria-pressed="${ovState.br}">Brinks</button>
+        <button class="seg" type="button" data-pvov="lv" aria-pressed="${ovState.lv}">Livelli</button>
+        <button class="seg" type="button" data-pvov="vt" aria-pressed="${ovState.vt}">Vettoriali aperte</button>
+        <button class="seg" type="button" data-pvov="ema" aria-pressed="${ovState.ema}">EMA 50/200/800</button>
+      </div>
+      <div id="lwc" style="flex:1;min-height:0"></div>
+    </div>`;
+
+    const lwc = $('#lwc');
+    chartInst = LightweightCharts.createChart(lwc, {
+      width: lwc.clientWidth || 900,
+      height: lwc.clientHeight || 520,
+      layout: { background: { color: '#0d0d15' }, textColor: '#a1a1b5', fontFamily: 'Inter, sans-serif' },
+      grid: { vertLines: { color: '#ffffff0c' }, horzLines: { color: '#ffffff0c' } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#ffffff17' },
+      timeScale: { borderColor: '#ffffff17', timeVisible: !isDaily, secondsVisible: false },
+      localization: {
+        locale: 'it-IT',
+        timeFormatter: t => new Date(t * 1000).toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      }
+    });
+
+    const candleSeries = chartInst.addCandlestickSeries({
+      upColor: '#d1d5db', downColor: '#52526b', borderVisible: false, wickUpColor: '#d1d5db', wickDownColor: '#52526b'
+    });
+    candleSeries.setData(applyPvsraColors(bars));
+
+    // Sessioni e Brinks (solo intraday)
+    if (!isDaily && (ovState.sess || ovState.br)) {
+      candleSeries.attachPrimitive(new PvsraBgPrimitive(bars, ovState.sess, ovState.br));
+    }
+
+    // EMA 50/200/800
+    if (ovState.ema) {
+      const emaSpecs = [[50, '#fbbf24', 'EMA 50'], [200, '#22d3ee', 'EMA 200'], [800, '#fb923c', 'EMA 800']];
+      for (const [p, col, title] of emaSpecs) {
+        if (bars.length >= Math.min(20, p)) {
+          const ls = chartInst.addLineSeries({ color: col, lineWidth: 1, priceLineVisible: false, lastValueVisible: true, title });
+          ls.setData(calcEma(bars, p));
+        }
+      }
+    }
+
+    // Livelli chiave & Vettoriali 200% aperte
+    const lvBox = DASH?.livelli?.find(b => b.sym === currentSym);
+    if (ovState.lv && lvBox) {
+      const tagColors = {
+        'Massimo Asia': ['#00bcd4', 'ASIA H'], 'Minimo Asia': ['#00bcd4', 'ASIA L'],
+        'Massimo Londra': ['#e040fb', 'LONDRA H'], 'Minimo Londra': ['#e040fb', 'LONDRA L'],
+        'Massimo di ieri': ['#9ca3af', 'MAX IERI'], 'Minimo di ieri': ['#9ca3af', 'MIN IERI'],
+        'Apertura New York': ['#2962ff', 'APERTURA NY']
+      };
+      for (const r of (lvBox.rows || [])) {
+        const spec = tagColors[r.label];
+        if (spec) {
+          candleSeries.createPriceLine({
+            price: r.val, color: spec[0], lineWidth: 1,
+            lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: spec[1]
+          });
+        }
+      }
+    }
+    if (ovState.vt) {
+      const vList = lvBox?.vettoriali || computeOpenVectors(bars);
+      for (const v of vList.slice(0, 10)) {
+        const p = v.dir === 'up' ? v.l : v.h;
+        candleSeries.createPriceLine({
+          price: p, color: v.dir === 'up' ? '#00e676' : '#ff1744', lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true,
+          title: `V200 ${v.dir === 'up' ? '▲' : '▼'} ${(v.when || '').split(' ').pop()}`
+        });
+      }
+    }
+
+    chartInst.timeScale().fitContent();
+  }
+
+  function computeOpenVectors(bars) {
+    // Trova candele PVSRA 200% non ancora recuperate dai prezzi successivi
+    const res = [];
+    for (let i = 10; i < bars.length - 1; i++) {
+      let avg = 0;
+      for (let j = i - 10; j < i; j++) avg += bars[j].volume;
+      avg /= 10;
+      if (avg <= 0 || bars[i].volume < avg * 2) continue;
+      const bodyL = Math.min(bars[i].open, bars[i].close);
+      const bodyH = Math.max(bars[i].open, bars[i].close);
+      const isUp = bars[i].close >= bars[i].open;
+      let recovered = false;
+      for (let k = i + 1; k < bars.length; k++) {
+        if (bars[k].low <= bodyH && bars[k].high >= bodyL) { recovered = true; break; }
+      }
+      if (!recovered) {
+        res.push({ dir: isUp ? 'up' : 'dn', l: bodyL, h: bodyH, when: fmtItClock(new Date(bars[i].time * 1000).toISOString()) });
+      }
+    }
+    return res.reverse();
+  }
+
+  document.addEventListener('click', e => {
+    const g = e.target.closest('[data-graf]');
+    if (g && !e.target.closest('[data-star]')) {
+      openChartOrCard(g.dataset.graf);
+      return;
+    }
+  });
+  $('#graf-tf').addEventListener('click', e => {
+    const btn = e.target.closest('[data-tf]');
+    if (!btn) return;
+    currentTf = btn.dataset.tf;
+    $$('#graf-tf button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+    renderChart();
+  });
+  $('#graf-c').addEventListener('click', e => {
+    const ov = e.target.closest('[data-pvov]');
+    if (!ov) return;
+    ovState[ov.dataset.pvov] = !ovState[ov.dataset.pvov];
+    renderChart();
+  });
+  function closeGraf() {
+    $('#graf').hidden = true;
+    if (chartInst) { chartInst.remove(); chartInst = null; }
+  }
+  $('#graf-x').addEventListener('click', closeGraf);
+  $('#graf').addEventListener('click', e => { if (e.target === $('#graf')) closeGraf(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeGraf(); $('#ar-rd').hidden = true; }
+  });
+
+  /* ---------- Avvio ---------- */
+  async function boot() {
+    // Carica prima via fetch (HTTP), altrimenti carica data_bundle.js (file://)
+    let d = await loadJson('dashboard.json', '__RADAR_DASH__');
+    if (!d) {
+      await loadScript('data_bundle.js');
+      d = window.__RADAR_DASH__ || null;
+    }
+    DASH = d;
+    HEAT = await loadJson('heatmap.json', '__RADAR_HEAT__');
+    ARTI = await loadJson('articoli.json', '__RADAR_ARTI__');
+    MACRO = await loadJson('macro.json', '__RADAR_MACRO__');
+
+    renderDashboard();
+    renderHeatmap();
+    renderArticles();
+    renderMacro();
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
