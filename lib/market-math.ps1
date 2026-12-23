@@ -449,10 +449,21 @@ function Test-ShouldRunScheduledUpdate([long]$UnixSec) {
   $ny = Convert-UnixToNy $UnixSec
   $holidays = Get-NyseHolidays $ny.Year
   $ymd = $ny.ToString('yyyy-MM-dd')
-  if ($ny.DayOfWeek -in @([DayOfWeek]::Saturday, [DayOfWeek]::Sunday) -or $holidays.Contains($ymd)) {
+  $nyMin = $ny.Hour * 60 + $ny.Minute
+
+  # Domenica sera >= 18:00 ET: apertura futures CME se lunedì non è festivo
+  if ($ny.DayOfWeek -eq [DayOfWeek]::Sunday) {
+    $mon = $ny.AddDays(1)
+    $monHolidays = Get-NyseHolidays $mon.Year
+    if ($nyMin -ge 1080 -and (-not $monHolidays.Contains($mon.ToString('yyyy-MM-dd')))) {
+      return ($utc.Minute -lt 15)
+    }
     return $false
   }
-  $nyMin = $ny.Hour * 60 + $ny.Minute
+
+  if ($ny.DayOfWeek -eq [DayOfWeek]::Saturday -or $holidays.Contains($ymd)) {
+    return $false
+  }
   $closeMin = if (Test-NyseHalfDay $ny) { 780 } else { 960 }
   # Durante la sessione NY (09:20 ET .. chiusura + 10 min): consenti tutti i tick da 10 minuti
   if ($nyMin -ge 560 -and $nyMin -le ($closeMin + 10)) {

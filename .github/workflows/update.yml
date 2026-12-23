@@ -2,9 +2,11 @@ name: Aggiorna Radar Mercati
 
 on:
   schedule:
-    # Ogni 10 minuti nella finestra che copre NY Cash tutto l'anno (DST-safe) + ogni ora nelle altre sessioni (Lun-Ven)
+    # Ogni 10 min nella finestra NY Cash tutto l'anno (DST-safe) + ogni ora nelle altre sessioni (Lun-Ven)
     - cron: '*/10 13-21 * * 1-5'
     - cron: '0 0-12,22-23 * * 1-5'
+    # Apertura futures CME domenica sera (18:00 ET -> 22:00/23:00 UTC)
+    - cron: '0 22-23 * * 0'
   workflow_dispatch:
 
 concurrency:
@@ -17,9 +19,12 @@ permissions:
 jobs:
   aggiorna:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Verifica sessione NY, ora legale e festivi NYSE
         id: gate
@@ -39,17 +44,19 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./aggiorna.ps1
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || '' }}
+        run: pwsh -NoProfile -File ./aggiorna.ps1
 
       - name: Salva e pubblica aggiornamenti
         if: steps.gate.outputs.run == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add -- articoli.json dashboard.json heatmap.json macro.json ndx_weights.json pv.json pv1m.json pvd.json status.json data_bundle.js pv_bundle.js pv1m_bundle.js pvd_bundle.js
           if git diff --cached --quiet; then
             echo "Nessun aggiornamento da salvare."
-          else
-            git commit -m "Aggiornamento automatico mercati $(date -u +'%Y-%m-%d %H:%M UTC')"
-            git push
+            exit 0
           fi
+          git commit -m "Aggiornamento automatico mercati $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git pull --rebase origin "${GITHUB_REF_NAME:-main}"
+          git push

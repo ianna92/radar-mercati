@@ -126,7 +126,13 @@ $cfg = Read-JsonFile (Join-Path $Root 'config.json')
 $geminiKey = ''
 if ($cfg -and $cfg.gemini_api_key) { $geminiKey = $cfg.gemini_api_key.Trim() }
 if (-not $geminiKey -and $env:GEMINI_API_KEY) { $geminiKey = $env:GEMINI_API_KEY.Trim() }
-$geminiModel = if ($cfg -and $cfg.gemini_model) { $cfg.gemini_model } else { 'gemini-3.8-flash' }
+$geminiModel = if ($env:GEMINI_MODEL -and $env:GEMINI_MODEL.Trim()) {
+  $env:GEMINI_MODEL.Trim()
+} elseif ($cfg -and $cfg.gemini_model) {
+  $cfg.gemini_model
+} else {
+  'gemini-3.8-flash'
+}
 $brinksK = @{ 'NQ=F' = 0.07; 'ES=F' = 0.07 }
 if ($cfg -and $cfg.brinks_adr_k) {
   if ($cfg.brinks_adr_k.'NQ=F') { $brinksK['NQ=F'] = [double]$cfg.brinks_adr_k.'NQ=F' }
