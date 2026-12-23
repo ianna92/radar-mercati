@@ -291,6 +291,20 @@ if (-not $SkipCandles) {
   Write-Utf8 (Join-Path $Root 'pv.json') $pvJson
   Write-Utf8 (Join-Path $Root 'pv_bundle.js') "window.__RADAR_PV__=$pvJson;"
 
+  Write-Host "  Scaricamento candele 1m (NQ=F, ES=F, GC=F)..." -ForegroundColor Gray
+  $raw1m = Fetch-YahooChartsParallel @('NQ=F', 'ES=F', 'GC=F') '1m' '1d'
+  $pv1mMap = [ordered]@{}
+  foreach ($s in @('NQ=F', 'ES=F', 'GC=F')) {
+    if ($raw1m.ContainsKey($s)) {
+      $cb = Compress-Bars $raw1m[$s] $false
+      if ($cb) { $pv1mMap[$s] = $cb }
+    }
+  }
+  $pv1mObj = [ordered]@{ aggiornato = $nowIso; s = $pv1mMap }
+  $pv1mJson = $pv1mObj | ConvertTo-Json -Depth 5 -Compress
+  Write-Utf8 (Join-Path $Root 'pv1m.json') $pv1mJson
+  Write-Utf8 (Join-Path $Root 'pv1m_bundle.js') "window.__RADAR_PV1M__=$pv1mJson;"
+
   Write-Host "  Scaricamento candele giornaliere 1G (106 simboli)..." -ForegroundColor Gray
   $raw1d = Fetch-YahooChartsParallel $chartSyms.ToArray() '1d' '1y'
   $pvdMap = [ordered]@{}
