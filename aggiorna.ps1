@@ -683,9 +683,20 @@ $dashObj = [ordered]@{
 $dashJson = $dashObj | ConvertTo-Json -Depth 7 -Compress
 Write-AtomicUtf8 (Join-Path $Root 'dashboard.json') $dashJson
 
-# 10. Sezioni AI strutturate: articoli.json e macro.json
+# 10. Sezioni AI strutturate: articoli.json e macro.json (con throttle 60 min per Gemini API su run frequenti)
 $aiGenerated = $false
-if (-not $SkipAI -and $geminiKey) {
+$aiDue = $true
+if ($prevMacro -and $prevMacro.aggiornato) {
+  try {
+    $aiAgeMin = ([DateTime]::UtcNow - [DateTime]::Parse($prevMacro.aggiornato).ToUniversalTime()).TotalMinutes
+    if ($aiAgeMin -lt 60) { $aiDue = $false }
+  } catch {}
+}
+if (-not $SkipAI -and $geminiKey -and -not $aiDue) {
+  $aiGenerated = $true
+  Mark-SourceOk 'gemini_ai'
+}
+if (-not $SkipAI -and $geminiKey -and $aiDue) {
   try {
     if (Test-SimulatedFailure 'gemini_ai') { throw 'Simulato errore gemini_ai' }
     Write-Host "  Generazione analisi AI strutturata con $geminiModel..." -ForegroundColor Cyan

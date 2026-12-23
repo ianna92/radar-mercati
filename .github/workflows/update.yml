@@ -2,12 +2,13 @@ name: Aggiorna Radar Mercati
 
 on:
   schedule:
-    # 4 volte al giorno nei giorni feriali (Lun-Ven)
-    - cron: '0 8 * * 1-5'
-    - cron: '45 13 * * 1-5'
-    - cron: '0 15 * * 1-5'
-    - cron: '15 21 * * 1-5'
+    # Ogni 10 minuti nei giorni feriali (Lun-Ven)
+    - cron: '*/10 * * * 1-5'
   workflow_dispatch:
+
+concurrency:
+  group: radar-mercati-update
+  cancel-in-progress: false
 
 permissions:
   contents: write
