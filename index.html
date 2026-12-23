@@ -33,11 +33,11 @@ h1, h2, h3 { text-wrap: balance }
 
 /* Sticky Market & Risk Strip */
 .rstrip { position: sticky; top: 0; z-index: 45; border-bottom: 1px solid var(--line); background: rgba(8, 8, 13, .88); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%) }
-.rstrip-in { max-width: 1320px; margin: 0 auto; padding: 8px 28px; display: flex; align-items: center; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity }
+.rstrip-in { max-width: 1320px; margin: 0 auto; padding: 7px 20px; display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity }
 .rstrip-in::-webkit-scrollbar { display: none }
-.rq { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--line); background: #ffffff07; white-space: nowrap; flex: none; font-size: 13px; scroll-snap-align: start; transition: opacity .2s, transform .2s var(--ease), border-color .2s }
+.rq { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border-radius: 9px; border: 1px solid var(--line); background: #ffffff07; white-space: nowrap; flex: none; font-size: 12.5px; scroll-snap-align: start; transition: opacity .2s, transform .2s var(--ease) }
 .rq:hover { border-color: rgba(var(--glow), .5); transform: translateY(-1px) }
-.rq b { font-family: var(--cond); font-weight: 800; font-size: 13px }
+.rq b { font-family: var(--cond); font-weight: 800; font-size: 12.5px }
 .rq .p { font-weight: 600 }
 .rsess { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: #ffffff0a; font-size: 12.5px; font-weight: 600; white-space: nowrap; flex: none; scroll-snap-align: start }
 .rsess .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint) }
@@ -190,7 +190,9 @@ details > summary { cursor: pointer; color: var(--ink); font-weight: 500; font-s
 .tag, .mini { font-size: 11.5px; padding: 1px 7px; border-radius: 7px; background: var(--sunk); color: var(--muted); white-space: nowrap } .mini { display: inline-block; margin: 3px 5px 0 0; background: color-mix(in srgb, currentColor 13%, transparent) }
 .piu { align-self: flex-start }
 .gaprow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 108px 190px; gap: 12px; align-items: center; padding: 9px 10px; margin: 0 -10px; border-bottom: 1px solid var(--grid); border-radius: 10px; font-size: 13.5px; cursor: pointer } .gaprow:last-child { border-bottom: 0 } .gaprow .n { text-align: right; font-weight: 600 } .gaprow .fbw { display: flex; gap: 8px; align-items: center; white-space: nowrap }
-.fb { display: block; flex: 1; min-width: 40px; height: 7px; border-radius: 4px; background: var(--grid); position: relative; overflow: hidden } .fb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--a), var(--b)) }
+.fb { display: block; width: 100%; height: 7px; flex: none; border-radius: 4px; background: var(--grid); position: relative; overflow: hidden }
+.gaprow .fb { flex: 1; width: auto; min-width: 40px }
+.fb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--a), var(--b)) }
 .ctb { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px } .ctb .r { display: grid; grid-template-columns: 56px minmax(0, 1fr) 58px; gap: 8px; align-items: center; font-size: 13.5px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px } .ctb .r .b { height: 8px; border-radius: 0 5px 5px 0; min-width: 2px } .ctb .r .n { text-align: right; font-weight: 600 }
 .lv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px } .lv .box { background: #ffffff06; border: 1px solid var(--line); border-radius: 16px; padding: 15px 17px; display: flex; flex-direction: column; gap: 8px } .lv .box:hover { border-color: rgba(var(--glow), .5) } .lv .box > div:first-child b { font: 700 16px/1.3 var(--cond) }
 .lv table { width: 100%; border-collapse: collapse; font-size: 13.5px } .lv td { padding: 5px 0; border-bottom: 1px solid var(--grid) } .lv td.n { text-align: right; white-space: nowrap } .lv tr.qui td { font-weight: 700; color: #fff; background: rgba(var(--glow), .24); padding-block: 7px } .lv tr.qui td:first-child { border-radius: 8px 0 0 8px; padding-left: 8px } .lv tr.qui td:last-child { border-radius: 0 8px 8px 0; padding-right: 6px }
