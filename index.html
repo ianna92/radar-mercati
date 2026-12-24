@@ -1044,10 +1044,11 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
         </div>
       </div>`;
 
-    // Chi muove il Nasdaq (con weight_source)
+    // Chi muove il Nasdaq (con weight_source e copertura)
     const ctb = DASH.chi_muove_nasdaq || { net: 0, weight_source: 'mcap_fallback', up: [], down: [] };
     $('#ct-note').textContent = `seduta · circa ${ctb.net >= 0 ? '+' : ''}${Math.round(ctb.net)} punti`;
-    $('#ct-wsrc').textContent = ctb.weight_source === 'qqq' ? 'Pesi reali QQQ' : 'Stima mcap (fallback)';
+    const covTxt = ctb.weight_coverage_pct ? ` (${fmtNum(ctb.weight_coverage_pct, 1, false)}%)` : '';
+    $('#ct-wsrc').textContent = ctb.weight_source === 'qqq' ? `Pesi reali QQQ${covTxt}` : 'Stima mcap (fallback)';
     const maxCtb = Math.max(1, ...(ctb.up || []).map(x => Math.abs(x.pts)), ...(ctb.down || []).map(x => Math.abs(x.pts)));
     $('#ctb').innerHTML = `
       <div>
@@ -1999,8 +2000,9 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
       const sL = it.sym.toLowerCase(), shL = (it.short || '').toLowerCase(), nL = (it.name || '').toLowerCase();
       let score = 0;
       if (!q) score = 1;
-      else if (shL === q || sL === q) score = 100;
-      else if (shL.startsWith(q) || sL.startsWith(q)) score = 70;
+      else if ((shL === q || sL === q) && it.sym.endsWith('=F')) score = 120;
+      else if (shL === q || sL === q) score = 95;
+      else if (shL.startsWith(q) || sL.startsWith(q)) score = it.sym.endsWith('=F') ? 80 : 70;
       else if (nL.startsWith(q)) score = 50;
       else if (shL.includes(q) || nL.includes(q)) score = 30;
       if (score > 0) {

@@ -139,5 +139,21 @@ Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 8 30))) "
 Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 9 0)) "Pre-Market 18 mar 09:00 ET (13:00 UTC) => run (ora piena)"
 Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 9 40)) "DST mismatch 18 mar 09:40 ET => run (10m NY)"
 
+Write-Host "`n=== 5. Test Universo, Dual-Class QQQ & Simboli ===" -ForegroundColor Cyan
+$uItems = Get-Content (Join-Path $Root 'universo.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Assert-Eq (@($uItems | Where-Object { -not $_.g -or -not $_.d }).Count) 0 "Nessun titolo con settore/industria null in universo.json"
+Assert-Eq (@($uItems | Where-Object { $_.t -and $_.t -ne $_.g }).Count) 0 "Nessuna contraddizione tra g e t in universo.json"
+$pRow = $uItems | Where-Object { $_.s -eq 'P' }
+Assert-Eq $pRow.n 'Everpure' "Ticker legittimo 'P' (Everpure) mantenuto"
+$brkRow = $uItems | Where-Object { $_.s -eq 'BRK.B' }
+Assert-Eq $brkRow.s 'BRK.B' "Simbolo display 'BRK.B' preservato in universo.json"
+
+$ndxMock = @($uItems | Where-Object { $_.i -in @('N', 'SN') } | ForEach-Object { [PSCustomObject]@{ s = $_.s; p = 2.0; c = 2000000000000 } })
+$rawMockW = @{ 'GOOGL' = 2.5; 'GOOG' = 2.4; 'AAPL' = 35.0; 'MSFT' = 30.0; 'NVDA' = 10.0; 'AMZN' = 5.0; 'AVGO' = 4.0; 'META' = 3.5; 'TSLA' = 3.0; 'COST' = 2.5; 'NFLX' = 2.1 }
+$ctbRes = Get-NasdaqContributions -NdxItems $ndxMock -NdxLevel 28000 -RealWeights $rawMockW
+$googlCtb = $ctbRes.up | Where-Object { $_.s -eq 'GOOGL' }
+Assert-True ($ctbRes.weight_coverage_pct -ge 99.0) "Copertura pesi QQQ calcolata ($($ctbRes.weight_coverage_pct)%)"
+Assert-True ($googlCtb.w -ge 4.8) "GOOG accorpato correttamente su GOOGL (peso $($googlCtb.w)%)"
+
 Write-Host "`nRisultato Test Math/DST/PVSRA: $Passed passati, $Failed falliti" -ForegroundColor $(if ($Failed -eq 0) { 'Green' } else { 'Red' })
 if ($Failed -gt 0) { exit 1 }

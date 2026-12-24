@@ -401,22 +401,47 @@ if ($cachedWeights -and $cachedWeights.updated_iso -and $cachedWeights.weights) 
 if ($needWeightRefresh) {
   try {
     if (Test-SimulatedFailure 'qqq_weights') { throw 'Simulato errore qqq_weights' }
-    $saHtml = (Invoke-WebRequest -Uri 'https://stockanalysis.com/etf/qqq/holdings/' -Headers $headers -UseBasicParsing -TimeoutSec 12).Content
-    $ms = [regex]::Matches($saHtml, '<a href="/stocks/[^"]+">([A-Z0-9.\-]+)</a>.*?<td[^>]*>([0-9]+\.[0-9]+)%</td>', [System.Text.RegularExpressions.RegexOptions]::Singleline)
-    $tmpW = [ordered]@{}
-    foreach ($m in $ms) {
-      $tk = $m.Groups[1].Value.ToUpperInvariant()
-      $wt = [double]::Parse($m.Groups[2].Value, $Inv)
-      if ($wt -gt 0 -and -not $tmpW.Contains($tk)) { $tmpW[$tk] = $wt }
+    $rawW = [ordered]@{}
+    try {
+      $ndxHtml = (Invoke-WebRequest -Uri 'https://stockanalysis.com/list/nasdaq-100-stocks/' -Headers $headers -UseBasicParsing -TimeoutSec 12).Content
+      $msFull = [regex]::Matches($ndxHtml, '<tr[^>]*>.*?<a href="/stocks/[^"]+">([A-Z0-9.\-]+)</a>.*?<td[^>]*>[^<]+</td>.*?<td[^>]*>([0-9]+\.[0-9]+)%</td>', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+      foreach ($m in $msFull) {
+        $tk = $m.Groups[1].Value.ToUpperInvariant()
+        $wt = [double]::Parse($m.Groups[2].Value, $Inv)
+        if ($wt -gt 0 -and -not $rawW.Contains($tk)) { $rawW[$tk] = $wt }
+      }
+    } catch {}
+
+    if ($rawW.Count -lt 30) {
+      $saHtml = (Invoke-WebRequest -Uri 'https://stockanalysis.com/etf/qqq/holdings/' -Headers $headers -UseBasicParsing -TimeoutSec 12).Content
+      $ms = [regex]::Matches($saHtml, '<a href="/stocks/[^"]+">([A-Z0-9.\-]+)</a>.*?<td[^>]*>([0-9]+\.[0-9]+)%</td>', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+      foreach ($m in $ms) {
+        $tk = $m.Groups[1].Value.ToUpperInvariant()
+        $wt = [double]::Parse($m.Groups[2].Value, $Inv)
+        if ($wt -gt 0 -and -not $rawW.Contains($tk)) { $rawW[$tk] = $wt }
+      }
     }
-    if ($tmpW.Count -ge 15) {
-      foreach ($k in $tmpW.Keys) { $realWeights[$k] = [double]$tmpW[$k] }
+
+    if ($rawW.Count -ge 15) {
+      $uSymSet = New-Object 'System.Collections.Generic.HashSet[string]'
+      foreach ($uItem in $universo) {
+        if ($uItem.i -eq 'N' -or $uItem.i -eq 'SN') { [void]$uSymSet.Add($uItem.s.ToUpperInvariant()) }
+      }
+      $shareAliases = @{ 'GOOG' = 'GOOGL'; 'FOX' = 'FOXA'; 'NWS' = 'NWSA' }
+      $tmpW = Merge-ShareClassWeights -RawWeights $rawW -UniverseItems $universo
+      foreach ($k in $tmpW.Keys) {
+        $wt = [double]$tmpW[$k]
+        if ($wt -gt 0.05 -and (-not $uSymSet.Contains($k)) -and (-not ($shareAliases.ContainsKey($k) -and $uSymSet.Contains($shareAliases[$k])))) {
+          Write-Host "::warning::Ticker QQQ/NDX con peso $wt% assente dall'universo N/SN: $k"
+        }
+        $realWeights[$k] = $wt
+      }
       $wObj = [ordered]@{ updated_iso = $nowIso; source = 'qqq'; count = $realWeights.Count; weights = $tmpW }
       Write-AtomicUtf8 $weightsPath ($wObj | ConvertTo-Json -Depth 4 -Compress)
       Mark-SourceOk 'qqq_weights'
-      Write-Host "  Pesi QQQ aggiornati: $($realWeights.Count) top holdings" -ForegroundColor Gray
+      Write-Host "  Pesi QQQ/NDX aggiornati: $($realWeights.Count) titoli (accorpate dual-class)" -ForegroundColor Gray
     } else {
-      throw "Estratti solo $($tmpW.Count) pesi QQQ"
+      throw "Estratti solo $($rawW.Count) pesi QQQ/NDX"
     }
   } catch {
     Write-Warning "qqq_weights fallback: $($_.Exception.Message)"
@@ -694,7 +719,7 @@ if ($sourceStatus['yahoo_quotes'].status -eq 'ok') {
     $sig = $pvsraSignals[$it.s]
     $moversOut.Add(([PSCustomObject][ordered]@{
       s = $it.s; n = $it.n; kind = 'azione'
-      sec = if ($it.t) { $it.t } else { $it.g }
+      sec = $it.g
       cap = $it.c; last = $it.l; pct = $it.p
       min = if ($q -and $q.regularMarketDayLow) { [Math]::Round([double]$q.regularMarketDayLow, 2) } else { $it.l }
       max = if ($q -and $q.regularMarketDayHigh) { [Math]::Round([double]$q.regularMarketDayHigh, 2) } else { $it.l }

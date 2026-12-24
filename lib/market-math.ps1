@@ -396,6 +396,38 @@ function Get-KeyLevelsAndBrinks {
   }
 }
 
+function Merge-ShareClassWeights {
+  param(
+    [Parameter(Mandatory)][hashtable]$RawWeights,
+    $UniverseItems = $null
+  )
+  $aliasMap = @{
+    'GOOG' = 'GOOGL'
+    'FOX'  = 'FOXA'
+    'NWS'  = 'NWSA'
+  }
+  $uSet = New-Object 'System.Collections.Generic.HashSet[string]'
+  if ($UniverseItems) {
+    foreach ($u in $UniverseItems) {
+      if ($u.s) { [void]$uSet.Add(([string]$u.s).ToUpperInvariant()) }
+    }
+  }
+  $merged = @{}
+  foreach ($k in $RawWeights.Keys) {
+    $sym = ([string]$k).ToUpperInvariant()
+    $wt = [double]$RawWeights[$k]
+    if ($aliasMap.ContainsKey($sym)) {
+      $target = $aliasMap[$sym]
+      if ($uSet.Count -eq 0 -or ($uSet.Contains($target) -and (-not $uSet.Contains($sym)))) {
+        $sym = $target
+      }
+    }
+    if ($merged.ContainsKey($sym)) { $merged[$sym] = [double]$merged[$sym] + $wt }
+    else { $merged[$sym] = $wt }
+  }
+  return $merged
+}
+
 function Get-NasdaqContributions {
   param(
     [Parameter(Mandatory)]$NdxItems,
@@ -405,11 +437,28 @@ function Get-NasdaqContributions {
   $useReal = ($null -ne $RealWeights -and $RealWeights.Count -ge 10)
   $weightSource = if ($useReal) { 'qqq' } else { 'mcap_fallback' }
 
+  $foldedWeights = if ($useReal) { Merge-ShareClassWeights -RawWeights $RealWeights -UniverseItems $NdxItems } else { @{} }
+  $ndxMap = @{}
+  foreach ($it in $NdxItems) { $ndxMap[$it.s] = $it }
+
+  $rawTotalWeight = 0.0
+  $coveredRawWeight = 0.0
+  if ($useReal) {
+    foreach ($k in $foldedWeights.Keys) {
+      $w = [double]$foldedWeights[$k]
+      $rawTotalWeight += $w
+      if ($ndxMap.ContainsKey($k)) { $coveredRawWeight += $w }
+    }
+  }
+
+  $coveragePct = if ($rawTotalWeight -gt 0) { [Math]::Round(($coveredRawWeight / $rawTotalWeight) * 100.0, 2) } else { 0.0 }
+  $renormScale = if ($useReal -and $coveredRawWeight -gt 0 -and $coveragePct -ge 95.0) { 100.0 / $coveredRawWeight } else { 1.0 }
+
   $assignedSum = 0.0
   $unassignedCap = 0.0
   foreach ($it in $NdxItems) {
-    if ($useReal -and $RealWeights.ContainsKey($it.s)) {
-      $assignedSum += [double]$RealWeights[$it.s]
+    if ($useReal -and $foldedWeights.ContainsKey($it.s)) {
+      $assignedSum += ([double]$foldedWeights[$it.s] * $renormScale)
     } else {
       $unassignedCap += [double]$it.c
     }
@@ -421,8 +470,8 @@ function Get-NasdaqContributions {
 
   foreach ($it in $NdxItems) {
     $wPct = 0.0
-    if ($useReal -and $RealWeights.ContainsKey($it.s)) {
-      $wPct = [double]$RealWeights[$it.s]
+    if ($useReal -and $foldedWeights.ContainsKey($it.s)) {
+      $wPct = [double]$foldedWeights[$it.s] * $renormScale
     } elseif ($useReal -and $unassignedCap -gt 0 -and $remWeight -gt 0) {
       $wPct = ($it.c / $unassignedCap) * $remWeight
     } elseif ($totalCap -gt 0) {
@@ -437,10 +486,12 @@ function Get-NasdaqContributions {
   $down = @($contribs | Where-Object { $_.pts -lt 0 } | Sort-Object -Property pts | Select-Object -First 10)
 
   return [PSCustomObject][ordered]@{
-    net           = [Math]::Round($netPts, 0)
-    weight_source = $weightSource
-    up            = $up
-    down          = $down
+    net                 = [Math]::Round($netPts, 0)
+    weight_source       = $weightSource
+    weight_coverage_pct = $coveragePct
+    renormalized        = ($coveragePct -ge 95.0)
+    up                  = $up
+    down                = $down
   }
 }
 
