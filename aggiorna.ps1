@@ -307,7 +307,7 @@ $indexMeta = @(
   @{ sym = 'GC=F'; short = 'GC'; name = 'Oro future' },
   @{ sym = '^NDX'; short = 'NDX'; name = 'Nasdaq 100' },
   @{ sym = '^GSPC'; short = 'SPX'; name = 'S&P 500' },
-  @{ sym = '^VIX'; short = 'VIX'; name = "VIX volatilita'" },
+  @{ sym = '^VIX'; short = 'VIX'; name = 'VIX volatilità' },
   @{ sym = '^TNX'; short = 'US10Y'; name = 'Treasury 10Y USA' },
   @{ sym = 'DX-Y.NYB'; short = 'DXY'; name = 'Dollaro DXY' }
 )
@@ -635,8 +635,8 @@ if (-not $SkipCandles) {
       if ($quotes.ContainsKey($sym) -and $null -ne $quotes[$sym].regularMarketPrice) {
         $lp = [double]$quotes[$sym].regularMarketPrice
       }
-      $kVal = if ($brinksK.ContainsKey($sym)) { [double]$brinksK[$sym] } else { 0.07 }
-      $lvRes = Get-KeyLevelsAndBrinks -Bars $bars -Sym $sym -Title $spec.title -LastPrice $lp -Adr14 $adr14 -BrinksAdrK $kVal
+      $kVal = if ($brinksK.ContainsKey($sym)) { [double]$brinksK[$sym] } else { 0.035 }
+      $lvRes = Get-KeyLevelsAndBrinks -Bars $bars -Sym $sym -Title $spec.title -LastPrice $lp -Adr14 $adr14 -BrinksAdrK $kVal -TickSize 0.25
       if ($lvRes) { $livelliList.Add($lvRes) }
     }
     Mark-SourceOk 'yahoo_charts'
@@ -680,18 +680,15 @@ if ($sourceStatus['yahoo_quotes'].status -eq 'ok') {
     $q = $quotes[(To-YahooSym $it.s)]
     if (-not $q) { continue }
     $prev = $q.regularMarketPreviousClose; $open = $q.regularMarketOpen; $last = $q.regularMarketPrice
+    $dayLow = if ($null -ne $q.regularMarketDayLow) { [double]$q.regularMarketDayLow } else { 0.0 }
+    $dayHigh = if ($null -ne $q.regularMarketDayHigh) { [double]$q.regularMarketDayHigh } else { 0.0 }
     if ($null -eq $prev -or $null -eq $open -or $null -eq $last -or $prev -le 0) { continue }
     $gapPct = (($open - $prev) / $prev) * 100.0
     if ([Math]::Abs($gapPct) -lt 0.3) { continue }
-    $denom = $open - $prev
-    $fill = 0
-    if ([Math]::Abs($denom) -gt 0) {
-      $rawFill = (($open - $last) / $denom) * 100.0
-      $fill = [int][Math]::Max(0, [Math]::Min(100, [Math]::Round($rawFill)))
-    }
+    $gf = Get-GapFill -Prev ([double]$prev) -Open ([double]$open) -DayLow $dayLow -DayHigh $dayHigh -Last ([double]$last)
     $gapCandidates.Add([ordered]@{
       s = $it.s; open = [Math]::Round([double]$open, 2); prev = [Math]::Round([double]$prev, 2)
-      last = [Math]::Round([double]$last, 2); gap = [Math]::Round($gapPct, 2); fill = $fill
+      last = [Math]::Round([double]$last, 2); gap = [Math]::Round($gapPct, 2); fill = $gf.fill; closed = $gf.closed
     })
   }
   $gapsTop = @($gapCandidates | Sort-Object { [Math]::Abs($_.gap) } -Descending | Select-Object -First 20)
@@ -709,12 +706,13 @@ if ($sourceStatus['yahoo_quotes'].status -eq 'ok') {
     }
   }
 
+  $nowUnixVol = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   $moversOut = New-Object System.Collections.Generic.List[object]
   foreach ($it in $ndxItems) {
     $q = $quotes[(To-YahooSym $it.s)]
     $volx = 0.0
     if ($q -and $q.regularMarketVolume -gt 0 -and $q.averageDailyVolume10Day -gt 0) {
-      $volx = [Math]::Round([double]$q.regularMarketVolume / [double]$q.averageDailyVolume10Day, 2)
+      $volx = Get-SessionRvol -CurrentVol ([double]$q.regularMarketVolume) -AvgDailyVol ([double]$q.averageDailyVolume10Day) -UnixSec $nowUnixVol
     }
     $sig = $pvsraSignals[$it.s]
     $moversOut.Add(([PSCustomObject][ordered]@{
@@ -762,21 +760,24 @@ if ($sourceStatus['yahoo_quotes'].status -eq 'ok') {
 
 # 7. News FinancialJuice RSS (isolato con preservazione snapshot precedente)
 $fjNews = New-Object System.Collections.Generic.List[object]
+$fjRawItems = New-Object System.Collections.Generic.List[object]
 try {
   if (Test-SimulatedFailure 'financialjuice') { throw 'Simulato errore financialjuice' }
   $fjRaw = (Invoke-WebRequest -Uri 'https://www.financialjuice.com/feed.ashx?xy=rss' -Headers $headers -UseBasicParsing -TimeoutSec 12).Content
   [xml]$fjXml = $fjRaw
-  $itemsXml = @($fjXml.rss.channel.item | Select-Object -First 25)
+  $itemsXml = @($fjXml.rss.channel.item | Select-Object -First 30)
   if ($itemsXml.Count -eq 0) { throw 'Feed FinancialJuice vuoto' }
   foreach ($item in $itemsXml) {
-    $tStr = '--:--'; $tsItem = $null
+    $tStr = '--:--'; $tsItem = $null; $pubIso = $nowIso
     try {
       $dto = [DateTimeOffset]::Parse($item.pubDate)
       $tsItem = $dto.ToUnixTimeSeconds()
+      $pubIso = $dto.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
       $itDt = Convert-UnixToIt $tsItem
       $tStr = $itDt.ToString('HH:mm')
     } catch {}
     $titleClean = ($item.title -replace '^\s*FinancialJuice:\s*', '').Trim()
+    $fjRawItems.Add([ordered]@{ t = $tStr; ts = $tsItem; pub_iso = $pubIso; raw_h = $titleClean; url = $item.link })
     $fjNews.Add([ordered]@{ t = $tStr; ts = $tsItem; h = $titleClean; url = $item.link })
   }
   if ($fjNews.Count -gt 0) {
@@ -796,13 +797,14 @@ try {
   }
 }
 
-# 8. Calendario ForexFactory JSON (isolato con preservazione snapshot precedente)
+# 8. Calendario ForexFactory JSON (isolato con arricchimento actual da FinancialJuice)
 $calList = New-Object System.Collections.Generic.List[object]
 try {
   if (Test-SimulatedFailure 'forexfactory') { throw 'Simulato errore forexfactory' }
   $ffItems = Invoke-RestMethod -Uri 'https://nfs.faireconomy.media/ff_calendar_thisweek.json' -Headers $headers -TimeoutSec 12
   if (-not $ffItems -or @($ffItems).Count -eq 0) { throw 'Calendario ForexFactory vuoto' }
-  $todayItDate = (Convert-UnixToIt ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())).Date
+  $nowSecCal = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+  $todayItDate = (Convert-UnixToIt $nowSecCal).Date
   foreach ($ev in @($ffItems)) {
     if ($ev.impact -notin @('High', 'Medium')) { continue }
     $dto = [DateTimeOffset]::Parse($ev.date)
@@ -813,8 +815,25 @@ try {
     $actualStr = ''; $actualDir = ''
     if ($ev.actual) {
       $actualStr = $ev.actual
+    } elseif ($evUnix -le $nowSecCal -and $fjRawItems.Count -gt 0) {
+      # Arricchimento actual dai flash FinancialJuice entro ±5 minuti
+      $kwTokens = @(([string]$ev.title -replace '[^A-Za-z0-9\s]', ' ' -split '\s+') | Where-Object { $_.Length -ge 3 -and $_ -notin @('USA','USD','EUR','GBP','JPY','m/m','y/y','q/q','Rate','Index') })
+      foreach ($fjItem in $fjRawItems) {
+        if ($null -eq $fjItem.ts -or [Math]::Abs([long]$fjItem.ts - $evUnix) -gt 300) { continue }
+        $rawH = [string]$fjItem.raw_h
+        $mAct = [regex]::Match($rawH, '(?i)\bActual\s*[:\s]\s*([^\s,;()]+)')
+        if (-not $mAct.Success) { continue }
+        $hits = 0
+        foreach ($tk in $kwTokens) { if ($rawH -match [regex]::Escape($tk)) { $hits++ } }
+        if ($hits -ge 1 -or ($kwTokens.Count -eq 0)) {
+          $actualStr = $mAct.Groups[1].Value.Trim()
+          break
+        }
+      }
+    }
+    if ($actualStr) {
       try {
-        $aVal = [double]($ev.actual -replace '[^0-9\.-]', '')
+        $aVal = [double]($actualStr -replace '[^0-9\.-]', '')
         $fVal = if ($ev.forecast) { [double]($ev.forecast -replace '[^0-9\.-]', '') } else { $null }
         if ($null -ne $fVal) { $actualDir = if ($aVal -ge $fVal) { 'up' } else { 'dn' } }
       } catch {}

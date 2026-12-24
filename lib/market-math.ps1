@@ -142,10 +142,64 @@ function Build-NormalizedBars($CompressedEntry) {
   return $bars
 }
 
+function Round-ToTick([double]$Val, [double]$Tick = 0.25) {
+  if ($Tick -le 0) { return [Math]::Round($Val, 2) }
+  return [Math]::Round(([Math]::Round($Val / $Tick) * $Tick), 4)
+}
+
+function Get-GapFill {
+  param(
+    [double]$Prev,
+    [double]$Open,
+    [double]$DayLow,
+    [double]$DayHigh,
+    [double]$Last = 0
+  )
+  if ($Prev -le 0 -or $Open -le 0) {
+    return [PSCustomObject]@{ fill = 0; closed = $false }
+  }
+  $denom = $Open - $Prev
+  if ([Math]::Abs($denom) -le 0.0001) {
+    return [PSCustomObject]@{ fill = 0; closed = $false }
+  }
+  $rawFill = 0.0
+  if ($denom -gt 0) {
+    $lowRef = if ($DayLow -gt 0) { $DayLow } elseif ($Last -gt 0) { $Last } else { $Open }
+    $rawFill = (($Open - $lowRef) / $denom) * 100.0
+  } else {
+    $highRef = if ($DayHigh -gt 0) { $DayHigh } elseif ($Last -gt 0) { $Last } else { $Open }
+    $rawFill = (($highRef - $Open) / ($Prev - $Open)) * 100.0
+  }
+  $clamped = [Math]::Max(0.0, [Math]::Min(100.0, $rawFill))
+  $fillInt = [int][Math]::Round($clamped)
+  return [PSCustomObject]@{
+    fill   = $fillInt
+    closed = ($clamped -ge 99.95 -or $fillInt -ge 100)
+  }
+}
+
+function Get-SessionRvol {
+  param(
+    [double]$CurrentVol,
+    [double]$AvgDailyVol,
+    [long]$UnixSec
+  )
+  if ($CurrentVol -le 0 -or $AvgDailyVol -le 0) { return 0.0 }
+  $info = Get-NyseSessionInfo $UnixSec
+  $frac = 1.0
+  if ($info.is_trading_day -and $info.ny_min -ge 570 -and $info.ny_min -lt $info.cash_close_min) {
+    $sessionSpan = [Math]::Max(60.0, [double]($info.cash_close_min - 570))
+    $elapsed = [double]($info.ny_min - 570)
+    $frac = [Math]::Max(0.08, [Math]::Min(1.0, $elapsed / $sessionSpan))
+  }
+  return [Math]::Round($CurrentVol / ($AvgDailyVol * $frac), 2)
+}
+
 function Test-ValidPvsraBar($b) {
   if ($null -eq $b) { return $false }
   if ([double]::IsNaN($b.v) -or $b.v -le 0) { return $false }
   if ([double]::IsNaN($b.o) -or [double]::IsNaN($b.h) -or [double]::IsNaN($b.l) -or [double]::IsNaN($b.c)) { return $false }
+  if ($b.c -le 0 -or (($b.h - $b.l) / $b.c) -ge 0.08) { return $false }
   return $true
 }
 
@@ -181,19 +235,21 @@ function Get-PvsraVectors {
     if ($span -le 0) { continue }
 
     $isUp = $cur.c -ge $cur.o
-    # Calcola mitigazione massima raggiunta dal prezzo dopo la candela vettoriale
+    # Calcola mitigazione massima e zona residua non ancora ritoccata (rem_l / rem_h)
     $mitigatedPct = 0.0
+    $remL = $bl
+    $remH = $bh
     for ($m = $k + 1; $m -lt $Bars.Count; $m++) {
       $nb = $Bars[$m]
       if ($nb.l -le $bh -and $nb.h -ge $bl) {
-        $overlapLow = [Math]::Max($bl, $nb.l)
-        $overlapHigh = [Math]::Min($bh, $nb.h)
         if ($isUp) {
-          # Candela rialzista: prezzo torna giù nel corpo dall'alto
-          $pen = ($bh - $nb.l) / $span
+          # Candela rialzista: prezzo ritraccia dall'alto verso bl -> parte residua resta [bl, min_low]
+          if ($nb.l -lt $remH) { $remH = [Math]::Max($bl, $nb.l) }
+          $pen = ($bh - $remH) / $span
         } else {
-          # Candela ribassista: prezzo torna su nel corpo dal basso
-          $pen = ($nb.h - $bl) / $span
+          # Candela ribassista: prezzo rimbalza dal basso verso bh -> parte residua resta [max_high, bh]
+          if ($nb.h -gt $remL) { $remL = [Math]::Min($bh, $nb.h) }
+          $pen = ($remL - $bl) / $span
         }
         $pct = [Math]::Max(0.0, [Math]::Min(100.0, $pen * 100.0))
         if ($pct -gt $mitigatedPct) { $mitigatedPct = $pct }
@@ -201,13 +257,15 @@ function Get-PvsraVectors {
       }
     }
 
-    if ($mitigatedPct -lt 100.0) {
+    if ($mitigatedPct -lt 75.0) {
       $wd = $script:ItCulture.DateTimeFormat.GetAbbreviatedDayName($cur.it.DayOfWeek)
       $tzAbbr = Get-ItTzAbbr $cur.it
       $res.Add([PSCustomObject][ordered]@{
         dir            = if ($isUp) { 'up' } else { 'dn' }
         l              = [Math]::Round($bl, 2)
         h              = [Math]::Round($bh, 2)
+        rem_l          = [Math]::Round($remL, 2)
+        rem_h          = [Math]::Round($remH, 2)
         when           = "$wd $($cur.it.ToString('HH:mm'))"
         ts_utc         = $cur.ut
         timestamp_et   = $cur.ny.ToString('yyyy-MM-dd HH:mm') + ' ET'
@@ -234,7 +292,8 @@ function Get-KeyLevelsAndBrinks {
     [Parameter(Mandatory)][string]$Title,
     [double]$LastPrice = 0,
     [double]$Adr14 = 0,
-    [double]$BrinksAdrK = 0.07
+    [double]$BrinksAdrK = 0.035,
+    [double]$TickSize = 0.25
   )
   if (-not $Bars -or $Bars.Count -eq 0) { return $null }
   if ($LastPrice -le 0) { $LastPrice = $Bars[-1].c }
@@ -312,18 +371,26 @@ function Get-KeyLevelsAndBrinks {
   $rows.Add([PSCustomObject][ordered]@{ qui = $true; val = [Math]::Round($LastPrice, 2); kind = 'delayed' })
   $sortedRows = @($rows | Sort-Object -Property val -Descending)
 
-  # ADR 14 giorni
+  # ADR 14 giorni (bande esaurimento intraday primarie day_low+ADR14 / day_high-ADR14 arrotondate al tick)
   $adrObj = $null
   if ($Adr14 -gt 0 -and $curAllSessionBars.Count -gt 0) {
     $todayH = ($curAllSessionBars | Measure-Object -Property h -Maximum).Maximum
     $todayL = ($curAllSessionBars | Measure-Object -Property l -Minimum).Minimum
     $todayRange = [Math]::Round($todayH - $todayL, 2)
+    $intraUpper = Round-ToTick ($todayL + $Adr14) $TickSize
+    $intraLower = Round-ToTick ($todayH - $Adr14) $TickSize
+    $pcUpper = if ($yestNyBars.Count -gt 0) { Round-ToTick ($yestNyBars[-1].c + $Adr14) $TickSize } else { $null }
+    $pcLower = if ($yestNyBars.Count -gt 0) { Round-ToTick ($yestNyBars[-1].c - $Adr14) $TickSize } else { $null }
     $adrObj = [PSCustomObject][ordered]@{
-      adr14 = [Math]::Round($Adr14, 2)
-      today = $todayRange
-      pct   = [int][Math]::Round(($todayRange / $Adr14) * 100.0)
-      upper = if ($yestNyBars.Count -gt 0) { [Math]::Round($yestNyBars[-1].c + $Adr14, 2) } else { $null }
-      lower = if ($yestNyBars.Count -gt 0) { [Math]::Round($yestNyBars[-1].c - $Adr14, 2) } else { $null }
+      adr14             = Round-ToTick $Adr14 $TickSize
+      today             = $todayRange
+      pct               = [int][Math]::Round(($todayRange / $Adr14) * 100.0)
+      intraday_upper    = $intraUpper
+      intraday_lower    = $intraLower
+      upper             = $intraUpper
+      lower             = $intraLower
+      prev_close_upper  = $pcUpper
+      prev_close_lower  = $pcLower
     }
   }
 

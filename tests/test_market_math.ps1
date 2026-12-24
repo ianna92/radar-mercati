@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 . (Join-Path $Root 'lib\market-math.ps1')
 
@@ -154,6 +154,57 @@ $ctbRes = Get-NasdaqContributions -NdxItems $ndxMock -NdxLevel 28000 -RealWeight
 $googlCtb = $ctbRes.up | Where-Object { $_.s -eq 'GOOGL' }
 Assert-True ($ctbRes.weight_coverage_pct -ge 99.0) "Copertura pesi QQQ calcolata ($($ctbRes.weight_coverage_pct)%)"
 Assert-True ($googlCtb.w -ge 4.8) "GOOG accorpato correttamente su GOOGL (peso $($googlCtb.w)%)"
+
+Write-Host "`n=== 6. Test Calcoli Mercato Fase 3 (Gap, Brinks k=0.035, PVSRA rem_l/h, RVOL, ADR Tick) ===" -ForegroundColor Cyan
+$gapArm = Get-GapFill -Prev 187.13 -Open 184.22 -DayHigh 188.36 -DayLow 183.90 -Last 184.30
+Assert-Eq $gapArm.fill 100 "Gap ARM su estremo intraday = 100%"
+Assert-True $gapArm.closed "Gap ARM closed = true"
+
+$gapSpcx = Get-GapFill -Prev 150.35 -Open 153.99 -DayLow 152.02 -DayHigh 159.00 -Last 158.72
+Assert-Eq $gapSpcx.fill 54 "Gap SPCX su minimi intraday = 54% (non 0%)"
+Assert-True (-not $gapSpcx.closed) "Gap SPCX closed = false"
+
+# Brinks k=0.035 con ADR14=744.23 -> soglia 26.05 pt
+$bKBase = New-NyUnix 2026 3 18 7 45
+$bFar = New-Object System.Collections.Generic.List[object]
+$bNear = New-Object System.Collections.Generic.List[object]
+for ($i = 0; $i -le 30; $i++) {
+  $t = $bKBase + $i * 300; $ny = Convert-UnixToNy $t; $it = Convert-UnixToIt $t; $m = $ny.Hour * 60 + $ny.Minute
+  $hF = 25100.0; $lF = 25000.0; $hN = 25100.0; $lN = 25000.0
+  if ($m -eq 510) { $hF = 25200.0; $hN = 25200.0 }
+  if ($m -eq 585) { $hF = 25152.5; $lF = 25100.0; $hN = 25198.25; $lN = 25100.0 } # dist far=47.5 pt; near=1.75 pt
+  $bFar.Add([PSCustomObject]@{ ut=$t; ny=$ny; it=$it; ny_ymd=$ny.ToString('yyyy-MM-dd'); ny_min=$m; it_min=$it.Hour*60+$it.Minute; o=25120.0; h=$hF; l=$lF; c=25130.0; v=500.0 })
+  $bNear.Add([PSCustomObject]@{ ut=$t; ny=$ny; it=$it; ny_ymd=$ny.ToString('yyyy-MM-dd'); ny_min=$m; it_min=$it.Hour*60+$it.Minute; o=25120.0; h=$hN; l=$lN; c=25130.0; v=500.0 })
+}
+$lvFar = Get-KeyLevelsAndBrinks -Bars $bFar -Sym 'NQ=F' -Title 'NQ' -LastPrice 25070 -Adr14 744.23 -BrinksAdrK 0.035
+$lvNear = Get-KeyLevelsAndBrinks -Bars $bNear -Sym 'NQ=F' -Title 'NQ' -LastPrice 25070 -Adr14 744.23 -BrinksAdrK 0.035
+Assert-True (-not (($lvFar.brinks | Where-Object { $_.et_label -eq '09:45 ET' }).second_leg)) "Brinks NQ k=0.035: 47.5 pt => second_leg = false"
+Assert-True (($lvNear.brinks | Where-Object { $_.et_label -eq '09:45 ET' }).second_leg) "Brinks NQ k=0.035: 1.75 pt => second_leg = true"
+
+# Vettoriali: mitigated_pct = 77 scartata; 46 conservata con rem_l/rem_h
+$pvMitBars = New-Object System.Collections.Generic.List[object]
+for ($i = 0; $i -lt 18; $i++) {
+  $t = $bKBase + $i * 300; $ny = Convert-UnixToNy $t; $it = Convert-UnixToIt $t
+  # Barra 11: up [25000..25100] vol 3000 -> mitigata al 77% (scende a 25023 -> rem_h=25023) -> esclusa (>= 75)
+  # Barra 13: up [25200..25300] vol 3000 -> mitigata al 46% (scende a 25254 -> rem_h=25254) -> inclusa
+  $o = 25000.0; $c = 25010.0; $h = 25015.0; $l = 24995.0; $v = 1000.0
+  if ($i -eq 11) { $o = 25000.0; $c = 25100.0; $h = 25100.0; $l = 25000.0; $v = 3000.0 }
+  elseif ($i -eq 12) { $o = 25080.0; $c = 25040.0; $h = 25090.0; $l = 25023.0; $v = 900.0 }
+  elseif ($i -eq 13) { $o = 25200.0; $c = 25300.0; $h = 25300.0; $l = 25200.0; $v = 3000.0 }
+  elseif ($i -eq 14) { $o = 25290.0; $c = 25260.0; $h = 25295.0; $l = 25254.0; $v = 900.0 }
+  $pvMitBars.Add([PSCustomObject]@{ ut=$t; ny=$ny; it=$it; ny_ymd=$ny.ToString('yyyy-MM-dd'); ny_min=$ny.Hour*60+$ny.Minute; it_min=$it.Hour*60+$it.Minute; o=$o; h=$h; l=$l; c=$c; v=$v })
+}
+$mitVecs = @(Get-PvsraVectors -Bars $pvMitBars -Timeframe '5m' -FeedSource 'Yahoo Finance (NQ=F/ES=F)')
+Assert-Eq $mitVecs.Count 1 "Vettoriale mitigata al 77% scartata, conservata solo 46%"
+Assert-Eq $mitVecs[0].mitigated_pct 46 "Vettoriale conservata mitigated_pct = 46%"
+Assert-Eq $mitVecs[0].rem_l 25200.0 "rem_l corretto (25200)"
+Assert-Eq $mitVecs[0].rem_h 25254.0 "rem_h corretto (25254)"
+
+# RVOL al 26% della seduta NY (09:30 + 101.4 min ≈ 11:11 ET -> usa 11:11 ET su 390 min ≈ 25.9%)
+$rvolTs = New-NyUnix 2026 3 18 11 11
+$rvolVal = Get-SessionRvol -CurrentVol 260000 -AvgDailyVol 1000000 -UnixSec $rvolTs
+Assert-True ($rvolVal -ge 0.95 -and $rvolVal -le 1.05) "RVOL al 26% seduta NY con vol 26% = $rvolVal (~1.0)"
+Assert-Eq (Round-ToTick 28123.38 0.25) 28123.5 "Tick rounding 0.25 (28123.38 -> 28123.5)"
 
 Write-Host "`nRisultato Test Math/DST/PVSRA: $Passed passati, $Failed falliti" -ForegroundColor $(if ($Failed -eq 0) { 'Green' } else { 'Red' })
 if ($Failed -gt 0) { exit 1 }
