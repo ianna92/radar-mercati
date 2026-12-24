@@ -15,6 +15,20 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $Inv = [System.Globalization.CultureInfo]::InvariantCulture
 $ItCulture = [System.Globalization.CultureInfo]::GetCultureInfo('it-IT')
 
+Add-Type -TypeDefinition @"
+using System;
+using System.Net;
+public class TimeoutWebClient : WebClient {
+  public int TimeoutMs { get; set; }
+  public TimeoutWebClient(int timeoutMs = 12000) { this.TimeoutMs = timeoutMs; }
+  protected override WebRequest GetWebRequest(Uri address) {
+    WebRequest req = base.GetWebRequest(address);
+    if (req != null) { req.Timeout = this.TimeoutMs; }
+    return req;
+  }
+}
+"@ -ErrorAction SilentlyContinue | Out-Null
+
 function Write-AtomicUtf8([string]$Path, [string]$Text) {
   $dir = Split-Path -Parent $Path
   if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
@@ -24,6 +38,27 @@ function Write-AtomicUtf8([string]$Path, [string]$Text) {
     [System.IO.File]::Delete($Path)
   }
   [System.IO.File]::Move($tmp, $Path)
+}
+
+function Get-NormalizedJsonFingerprint([string]$JsonText) {
+  if (-not $JsonText) { return '' }
+  $s = $JsonText -replace '"aggiornato"\s*:\s*"[^"]*"', '"aggiornato":""'
+  $s = $s -replace '"last_success_iso"\s*:\s*"[^"]*"', '"last_success_iso":""'
+  $s = $s -replace '"last_attempt_iso"\s*:\s*"[^"]*"', '"last_attempt_iso":""'
+  return $s
+}
+
+function Write-JsonIfChanged([string]$Path, [string]$NewJson) {
+  if (Test-Path $Path) {
+    try {
+      $oldJson = [System.IO.File]::ReadAllText($Path, $Utf8NoBom)
+      if ((Get-NormalizedJsonFingerprint $oldJson) -eq (Get-NormalizedJsonFingerprint $NewJson)) {
+        return $false
+      }
+    } catch {}
+  }
+  Write-AtomicUtf8 $Path $NewJson
+  return $true
 }
 
 function Read-JsonFile([string]$Path) {
@@ -51,7 +86,7 @@ function Translate-EnToIt([string]$text) {
   if (-not $text) { return $text }
   try {
     $u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=it&dt=t&q=$([Uri]::EscapeDataString($text))"
-    $wc = New-Object System.Net.WebClient
+    $wc = New-Object TimeoutWebClient(10000)
     $wc.Encoding = [System.Text.Encoding]::UTF8
     $wc.Headers.Add('User-Agent', 'Mozilla/5.0')
     $raw = $wc.DownloadString($u)
@@ -221,13 +256,14 @@ function Mark-SourceFailure([string]$k, [string]$err, [bool]$hasPrevious) {
   $sourceStatus[$k].status = if ($hasPrevious) { 'stale' } else { 'error' }
   $sourceStatus[$k].last_attempt_iso = $nowIso
   $sourceStatus[$k].error_summary = $err
+  Write-Host "::warning::Sorgente $k in stato $($sourceStatus[$k].status): $err"
 }
 
-# 1. Configurazione e universo simboli
+$script:AnyDataChanged = $false
+
+# 1. Configurazione e universo simboli (chiave Gemini SOLO da $env:GEMINI_API_KEY)
 $cfg = Read-JsonFile (Join-Path $Root 'config.json')
-$geminiKey = ''
-if ($cfg -and $cfg.gemini_api_key) { $geminiKey = $cfg.gemini_api_key.Trim() }
-if (-not $geminiKey -and $env:GEMINI_API_KEY) { $geminiKey = $env:GEMINI_API_KEY.Trim() }
+$geminiKey = if ($env:GEMINI_API_KEY) { $env:GEMINI_API_KEY.Trim() } else { '' }
 $geminiModel = if ($env:GEMINI_MODEL -and $env:GEMINI_MODEL.Trim()) {
   $env:GEMINI_MODEL.Trim()
 } elseif ($cfg -and $cfg.gemini_model) {
@@ -236,7 +272,7 @@ $geminiModel = if ($env:GEMINI_MODEL -and $env:GEMINI_MODEL.Trim()) {
   'gemini-3.8-flash'
 }
 $geminiFallbackModel = if ($cfg -and $cfg.gemini_fallback_model) { $cfg.gemini_fallback_model } else { 'gemini-3.5-flash-lite' }
-$brinksK = @{ 'NQ=F' = 0.07; 'ES=F' = 0.07 }
+$brinksK = @{ 'NQ=F' = 0.035; 'ES=F' = 0.035 }
 if ($cfg -and $cfg.brinks_adr_k) {
   if ($cfg.brinks_adr_k.'NQ=F') { $brinksK['NQ=F'] = [double]$cfg.brinks_adr_k.'NQ=F' }
   if ($cfg.brinks_adr_k.'ES=F') { $brinksK['ES=F'] = [double]$cfg.brinks_adr_k.'ES=F' }
@@ -340,7 +376,7 @@ if ($sourceStatus['yahoo_quotes'].status -eq 'ok') {
       items      = $heatItems
     }
     $heatJson = $heatmapObj | ConvertTo-Json -Depth 5 -Compress
-    Write-AtomicUtf8 (Join-Path $Root 'heatmap.json') $heatJson
+    if (Write-JsonIfChanged (Join-Path $Root 'heatmap.json') $heatJson) { $script:AnyDataChanged = $true }
   }
 } elseif ($prevHeat -and $prevHeat.items) {
   foreach ($pi in $prevHeat.items) { $heatItems.Add($pi) }
@@ -415,7 +451,7 @@ function Fetch-YahooChartsParallel([string[]]$Symbols, [string]$Interval, [strin
   $sb = {
     param($sym, $ySym, $interval, $range, $ua)
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $wc = New-Object System.Net.WebClient
+    $wc = New-Object TimeoutWebClient(15000)
     $wc.Headers.Add('User-Agent', $ua)
     $wc.Encoding = [System.Text.Encoding]::UTF8
     $url = "https://query1.finance.yahoo.com/v8/finance/chart/$([Uri]::EscapeDataString($ySym))?interval=$interval&range=$range&includePrePost=true"
@@ -516,8 +552,10 @@ if (-not $SkipCandles) {
     }
     $pvObj = [ordered]@{ aggiornato = $nowIso; feed_source = 'Yahoo Finance'; s = $pvMap }
     $pvJson = $pvObj | ConvertTo-Json -Depth 5 -Compress
-    Write-AtomicUtf8 (Join-Path $Root 'pv.json') $pvJson
-    Write-AtomicUtf8 (Join-Path $Root 'pv_bundle.js') "window.__RADAR_PV__=$pvJson;"
+    if (Write-JsonIfChanged (Join-Path $Root 'pv.json') $pvJson) {
+      $script:AnyDataChanged = $true
+      Write-AtomicUtf8 (Join-Path $Root 'pv_bundle.js') "window.__RADAR_PV__=$pvJson;"
+    }
 
     Write-Host "  Scaricamento candele 1m (NQ=F, ES=F, GC=F)..." -ForegroundColor Gray
     $raw1m = Fetch-YahooChartsParallel @('NQ=F', 'ES=F', 'GC=F') '1m' '1d'
@@ -531,8 +569,10 @@ if (-not $SkipCandles) {
     if ($pv1mMap.Count -gt 0) {
       $pv1mObj = [ordered]@{ aggiornato = $nowIso; feed_source = 'Yahoo Finance'; s = $pv1mMap }
       $pv1mJson = $pv1mObj | ConvertTo-Json -Depth 5 -Compress
-      Write-AtomicUtf8 (Join-Path $Root 'pv1m.json') $pv1mJson
-      Write-AtomicUtf8 (Join-Path $Root 'pv1m_bundle.js') "window.__RADAR_PV1M__=$pv1mJson;"
+      if (Write-JsonIfChanged (Join-Path $Root 'pv1m.json') $pv1mJson) {
+        $script:AnyDataChanged = $true
+        Write-AtomicUtf8 (Join-Path $Root 'pv1m_bundle.js') "window.__RADAR_PV1M__=$pv1mJson;"
+      }
     }
 
     Write-Host "  Scaricamento candele giornaliere 1G ($($chartSyms.Count) simboli)..." -ForegroundColor Gray
@@ -547,8 +587,10 @@ if (-not $SkipCandles) {
     if ($pvdMap.Count -ge 10) {
       $pvdObj = [ordered]@{ aggiornato = $nowIso; feed_source = 'Yahoo Finance'; s = $pvdMap }
       $pvdJson = $pvdObj | ConvertTo-Json -Depth 5 -Compress
-      Write-AtomicUtf8 (Join-Path $Root 'pvd.json') $pvdJson
-      Write-AtomicUtf8 (Join-Path $Root 'pvd_bundle.js') "window.__RADAR_PVD__=$pvdJson;"
+      if (Write-JsonIfChanged (Join-Path $Root 'pvd.json') $pvdJson) {
+        $script:AnyDataChanged = $true
+        Write-AtomicUtf8 (Join-Path $Root 'pvd_bundle.js') "window.__RADAR_PVD__=$pvdJson;"
+      }
     }
 
     # Livelli chiave NQ=F e ES=F (America/New_York canonico + ADR14 + Brinks k*ADR14 + Vettoriali 200%)
@@ -790,7 +832,8 @@ $dashObj = [ordered]@{
   calendario        = $calList
 }
 $dashJson = $dashObj | ConvertTo-Json -Depth 7 -Compress
-Write-AtomicUtf8 (Join-Path $Root 'dashboard.json') $dashJson
+if (Write-JsonIfChanged (Join-Path $Root 'dashboard.json') $dashJson) { $script:AnyDataChanged = $true }
+elseif (Test-Path (Join-Path $Root 'dashboard.json')) { $dashJson = [System.IO.File]::ReadAllText((Join-Path $Root 'dashboard.json'), $Utf8NoBom) }
 
 # 10. Sezioni AI strutturate: articoli.json e macro.json (con throttle 60 min per Gemini API su run frequenti)
 $aiGenerated = $false
@@ -887,10 +930,12 @@ Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e rev
 
     if ($parsedAi.macro) {
       $macroOut = [ordered]@{
-        data            = $todayIsoDate
-        etichetta       = $parsedAi.macro.etichetta
-        aggiornato      = $nowIso
-        regime          = $parsedAi.macro.regime
+        data              = $todayIsoDate
+        etichetta         = $parsedAi.macro.etichetta
+        aggiornato        = $nowIso
+        generated_by      = 'gemini'
+        gemini_model_used = $aiResult.Model
+        regime            = $parsedAi.macro.regime
         titolo          = $parsedAi.macro.titolo
         drivers         = @($parsedAi.macro.drivers | Select-Object -First 3)
         key_risks       = @($parsedAi.macro.key_risks)
@@ -906,7 +951,8 @@ Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e rev
           [ordered]@{ titolo = 'ForexFactory — calendario economico'; url = 'https://www.forexfactory.com/calendar' }
         )
       }
-      Write-AtomicUtf8 (Join-Path $Root 'macro.json') ($macroOut | ConvertTo-Json -Depth 7 -Compress)
+      $macroOutJson = $macroOut | ConvertTo-Json -Depth 7 -Compress
+      if (Write-JsonIfChanged (Join-Path $Root 'macro.json') $macroOutJson) { $script:AnyDataChanged = $true }
     }
 
     if ($parsedAi.articoli) {
@@ -943,7 +989,13 @@ Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e rev
           }
         }
       }
-      Write-AtomicUtf8 (Join-Path $Root 'articoli.json') (([ordered]@{ aggiornato = $nowIso; articoli = $newArticles }) | ConvertTo-Json -Depth 7 -Compress)
+      $artiOutJson = ([ordered]@{
+        aggiornato        = $nowIso
+        generated_by      = 'gemini'
+        gemini_model_used = $aiResult.Model
+        articoli          = $newArticles
+      }) | ConvertTo-Json -Depth 7 -Compress
+      if (Write-JsonIfChanged (Join-Path $Root 'articoli.json') $artiOutJson) { $script:AnyDataChanged = $true }
     }
     $aiGenerated = $true
     Mark-SourceOk 'gemini_ai'
@@ -981,10 +1033,12 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
   if ($keyRisks.Count -eq 0) { $keyRisks = @('Nessun evento ad alto impatto imminente nel calendario settimanale') }
 
   $macroFb = [ordered]@{
-    data            = $todayIsoDate
-    etichetta       = "$etLabel · Riepilogo strutturato"
-    aggiornato      = $nowIso
-    regime          = $regime
+    data              = $todayIsoDate
+    etichetta         = "$etLabel · Riepilogo strutturato"
+    aggiornato        = $nowIso
+    generated_by      = 'fallback'
+    gemini_model_used = $null
+    regime            = $regime
     titolo          = "Regime $regime · NQ $(Fmt-ItNum $nq.pct 2)% · ES $(Fmt-ItNum $es.pct 2)% · US10Y $(Fmt-ItNum $tnx.last 2)%"
     drivers         = $drivers
     key_risks       = $keyRisks
@@ -1021,7 +1075,8 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
       [ordered]@{ titolo = 'ForexFactory — calendario economico'; url = 'https://www.forexfactory.com/calendar' }
     )
   }
-  Write-AtomicUtf8 (Join-Path $Root 'macro.json') ($macroFb | ConvertTo-Json -Depth 7 -Compress)
+  $macroFbJson = $macroFb | ConvertTo-Json -Depth 7 -Compress
+  if (Write-JsonIfChanged (Join-Path $Root 'macro.json') $macroFbJson) { $script:AnyDataChanged = $true }
 
   if ($fjNews.Count -gt 0) {
     $fbArticles = New-Object System.Collections.Generic.List[object]
@@ -1062,7 +1117,13 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
         }
       }
     }
-    Write-AtomicUtf8 (Join-Path $Root 'articoli.json') (([ordered]@{ aggiornato = $nowIso; articoli = $fbArticles }) | ConvertTo-Json -Depth 7 -Compress)
+    $artiFbJson = ([ordered]@{
+      aggiornato        = $nowIso
+      generated_by      = 'fallback'
+      gemini_model_used = $null
+      articoli          = $fbArticles
+    }) | ConvertTo-Json -Depth 7 -Compress
+    if (Write-JsonIfChanged (Join-Path $Root 'articoli.json') $artiFbJson) { $script:AnyDataChanged = $true }
   }
 }
 
@@ -1079,12 +1140,20 @@ $statusObj = [ordered]@{
   sources       = $sourceStatus
 }
 $statusJson = $statusObj | ConvertTo-Json -Depth 5 -Compress
-Write-AtomicUtf8 (Join-Path $Root 'status.json') $statusJson
-
-# 12. Bundle JS per compatibilità anche con apertura diretta file://
-$artiRaw = if (Test-Path (Join-Path $Root 'articoli.json')) { [System.IO.File]::ReadAllText((Join-Path $Root 'articoli.json'), $Utf8NoBom) } else { '{"articoli":[]}' }
-$macroRaw = if (Test-Path (Join-Path $Root 'macro.json')) { [System.IO.File]::ReadAllText((Join-Path $Root 'macro.json'), $Utf8NoBom) } else { '{}' }
-$bundleTxt = "window.__RADAR_STATUS__=$statusJson;`nwindow.__RADAR_DASH__=$dashJson;`nwindow.__RADAR_HEAT__=$heatJson;`nwindow.__RADAR_ARTI__=$artiRaw;`nwindow.__RADAR_MACRO__=$macroRaw;"
-Write-AtomicUtf8 (Join-Path $Root 'data_bundle.js') $bundleTxt
+$statusChanged = Write-JsonIfChanged (Join-Path $Root 'status.json') $statusJson
+if ($script:AnyDataChanged -or $statusChanged -or -not (Test-Path (Join-Path $Root 'status.json'))) {
+  Write-AtomicUtf8 (Join-Path $Root 'status.json') $statusJson
+  # 12. Bundle JS per compatibilità anche con apertura diretta file://
+  $artiRaw = if (Test-Path (Join-Path $Root 'articoli.json')) { [System.IO.File]::ReadAllText((Join-Path $Root 'articoli.json'), $Utf8NoBom) } else { '{"articoli":[]}' }
+  $macroRaw = if (Test-Path (Join-Path $Root 'macro.json')) { [System.IO.File]::ReadAllText((Join-Path $Root 'macro.json'), $Utf8NoBom) } else { '{}' }
+  $bundleTxt = "window.__RADAR_STATUS__=$statusJson;`nwindow.__RADAR_DASH__=$dashJson;`nwindow.__RADAR_HEAT__=$heatJson;`nwindow.__RADAR_ARTI__=$artiRaw;`nwindow.__RADAR_MACRO__=$macroRaw;"
+  Write-AtomicUtf8 (Join-Path $Root 'data_bundle.js') $bundleTxt
+} else {
+  Write-Host "Nessuna variazione reale nei dati: file JSON non riscritti." -ForegroundColor Gray
+}
 
 Write-Host "[Radar Mercati] Completato (stato globale: $globalState). Dati salvati in $Root" -ForegroundColor Green
+if ($sourceStatus['yahoo_quotes'].status -ne 'ok') {
+  Write-Host "::error::Fetch primario yahoo_quotes fallito completamente."
+  exit 1
+}

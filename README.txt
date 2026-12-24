@@ -25,5 +25,5 @@ RADAR MERCATI — GUIDA RAPIDA
 
 4. ANALISI AI COMPLETA ("News spiegate" e "Macro del giorno")
    - Ottieni una chiave API gratuita su Google AI Studio (https://aistudio.google.com/)
-   - Apri config.json con Blocco Note e incolla la chiave in "gemini_api_key"
-   - Se la chiave e vuota, lo script aggiorna comunque tutte le sezioni dai feed RSS/live!
+   - In locale imposta la variabile d'ambiente GEMINI_API_KEY (su GitHub usa il secret GEMINI_API_KEY)
+   - Se la chiave non e' impostata, lo script aggiorna comunque tutte le sezioni dai feed RSS/live!

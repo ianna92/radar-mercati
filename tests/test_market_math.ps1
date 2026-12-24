@@ -133,6 +133,8 @@ Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 27 18 0)) "Domeni
 Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 7 12 18 0)) "Domenica estate 18:00 ET (22:00 UTC) apertura CME => run"
 Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 23 11 20)) "NY session 11:20 ET => run (10m)"
 Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 24 14 20))) "Mezza giornata 24 dic 14:20 ET => skip (fuori sessione, non ora piena)"
+Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 24 20 0)) "Mezza giornata 24 dic 20:00 ET (Asia 01:00 UTC) => run (futures orario)"
+Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 12 24 2 0)) "Mezza giornata 24 dic 02:00 ET (Londra 07:00 UTC) => run (futures orario)"
 Assert-True (-not (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 8 30))) "Pre-Market 18 mar 08:30 ET (12:30 UTC) => skip"
 Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 9 0)) "Pre-Market 18 mar 09:00 ET (13:00 UTC) => run (ora piena)"
 Assert-True (Test-ShouldRunScheduledUpdate (New-NyUnix 2026 3 18 9 40)) "DST mismatch 18 mar 09:40 ET => run (10m NY)"
