@@ -50,7 +50,8 @@ h1, h2, h3 { text-wrap: balance }
 .rkbtn:hover { color: var(--fg); border-color: rgba(var(--glow), .5) }
 .rkbtn kbd { font: 600 11px/1 var(--sans); padding: 2px 5px; border-radius: 5px; background: #ffffff14; color: var(--fg) }
 .rfstat { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: #ffffff08; font-size: 12.5px; white-space: nowrap; flex: none }
-.rfstat .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gain) }
+.rfstat .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint) }
+.rfstat.ok .dot { background: var(--gain) }
 .rfstat.stale .dot { background: var(--todo) }
 .rfstat.error .dot { background: var(--loss) }
 
@@ -253,7 +254,7 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
     <button type="button" class="rcd" id="rs-cd" title="Prossimo evento macro ad alto impatto">Calendario</button>
     <span class="rspacer"></span>
     <button type="button" class="rkbtn" id="open-cmd" title="Ricerca globale e comandi"><span>Cerca</span><kbd>Ctrl+K</kbd></button>
-    <button type="button" class="rfstat" id="rs-status" title="Stato sorgenti dati"><span class="dot"></span><span>Feed OK</span></button>
+    <button type="button" class="rfstat" id="rs-status" title="Stato sorgenti dati"><span class="dot"></span><span>Verifica feed…</span></button>
   </div>
 </div>
 
@@ -392,7 +393,7 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
           <button class="seg" type="button" data-s="capd" aria-pressed="false">Cap ↓</button>
           <button class="seg" type="button" data-s="az" aria-pressed="false">A-Z</button>
         </div>
-        <div class="filters" id="wl-tools">
+        <div class="filters" id="wl-tools" hidden>
           <button class="ghost" type="button" id="wl-export" style="min-height:28px;font-size:12.5px">Esporta JSON</button>
           <button class="ghost" type="button" id="wl-import-btn" style="min-height:28px;font-size:12.5px">Importa JSON</button>
           <input type="file" id="wl-import-file" accept=".json,application/json" hidden>
@@ -466,7 +467,7 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
     </section>
   </div>
 
-  <footer id="piede">Fonti — prezzi: Yahoo Finance (feed futures ritardato, non tick diretti CME) · pesi NDX: QQQ/fallback market cap · news: FinancialJuice (tradotte IT) · calendario: ForexFactory. Non è una fonte per eseguire ordini né consiglio finanziario.</footer>
+  <footer id="piede">Fonti — prezzi e variazioni: Yahoo Finance (feed futures ritardato, non tick diretti CME) · pesi NDX: QQQ/Nasdaq-100 con fallback market cap · trimestrali: calendario Nasdaq/Yahoo · news: FinancialJuice (tradotte IT) · calendario macro: ForexFactory. I riepiloghi testuali e gli approfondimenti sono sintetizzati con supporto AI o fallback automatico. Non è una fonte per eseguire ordini né consiglio finanziario.</footer>
 </div>
 
 <!-- Popover ? legende & stato feed -->
@@ -987,9 +988,9 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
 
   function renderStatusPill() {
     const btn = $('#rs-status');
-    const st = STATUS?.global_status || 'ok';
+    const st = STATUS?.global_status || (DASH ? 'stale' : 'error');
     btn.className = `rfstat ${st}`;
-    const label = st === 'ok' ? 'Feed OK' : (st === 'stale' ? 'Feed Stale' : 'Errore Feed');
+    const label = st === 'ok' ? 'Feed OK' : (st === 'stale' ? 'Feed parziale' : 'Dati non aggiornati');
     btn.innerHTML = `<span class="dot"></span><span>${label}</span>`;
   }
 
@@ -1060,12 +1061,19 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
         ${(ctb.down || []).map(x => `<div class="r" data-graf="${esc(x.s)}"><b class="sym">${esc(x.s)}</b><div class="b" style="width:${((Math.abs(x.pts) / maxCtb) * 100).toFixed(1)}%;background:var(--loss)"></div><span class="n loss">${fmtNum(x.pts, 1, false)}</span></div>`).join('')}
       </div>`;
 
-    // Livelli chiave NQ e ES (con Pine Script e riepilogo testo)
+    // Livelli chiave NQ e ES (con Pine Script in header card e riepilogo testo)
     const lvData = DASH.livelli || [];
     $('#lv').innerHTML = lvData.map(box => {
       const p = box.last;
+      const openVecs = (box.vettoriali || []).filter(v => !(typeof v.mitigated_pct === 'number' && v.mitigated_pct >= 75));
       return `<div class="box" data-lvbox="${esc(box.sym)}">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;cursor:pointer" data-graf="${esc(box.sym)}"><b>${esc(box.title)}</b><span class="lbl-s">${fmtPrice(p, box.sym)} · Apri grafico ↗</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer" data-graf="${esc(box.sym)}">
+          <b>${esc(box.title)}</b>
+          <div style="display:inline-flex;align-items:center;gap:8px">
+            <button class="ghost" type="button" data-copypine="${esc(box.sym)}" style="min-height:26px;padding:2px 9px;font-size:12px">Copia Pine Script</button>
+            <span class="lbl-s">${fmtPrice(p, box.sym)} · Apri grafico ↗</span>
+          </div>
+        </div>
         <table style="cursor:pointer" data-graf="${esc(box.sym)}"><tbody>
           ${(box.rows || []).map(r => {
             if (r.qui) return `<tr class="qui"><td>▶ Prezzo adesso <span class="nat delay">ritardato</span></td><td class="n">${fmtPrice(p, box.sym)}</td><td class="n muted" style="width:80px"></td></tr>`;
@@ -1081,12 +1089,14 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
           const legBadge = br.second_leg ? ` · <span class="nat" style="border-color:rgba(251,191,36,.5);color:#fcd34d" title="Distanza dall'estremo 2h prima: ${fmtNum(br.second_leg_dist_pts)} pt (${fmtNum(br.second_leg_adr_pct)}% ADR14)">2ª gamba (${fmtNum(br.second_leg_adr_pct)}% ADR)</span>` : '';
           return `<div class="lbl-s"><b style="color:var(--todo)">${esc(br.label)}</b> <span class="muted">(${esc(br.et_label || '')})</span> ${fmtPrice(br.l, box.sym)}–${fmtPrice(br.h, box.sym)} · ${esc(br.pattern)} · <span class="${br.dir === 'up' ? 'gain' : (br.dir === 'dn' ? 'loss' : 'muted')}">${esc(br.status)}</span>${legBadge}</div>`;
         }).join('')}
-        ${box.vettoriali && box.vettoriali.length ? `
-          <div class="lbl-s" style="margin-top:2px"><b>Vettoriali 200% aperte</b> <span class="muted">(Yahoo Finance)</span></div>
-          ${box.vettoriali.map(v => {
-            const diff = p - (v.dir === 'up' ? v.h : v.l);
+        ${openVecs.length ? `
+          <div class="lbl-s" style="margin-top:2px"><b>Vettoriali 200% residue</b> <span class="muted">(Yahoo Finance)</span></div>
+          ${openVecs.map(v => {
+            const top = Number.isFinite(v.rem_h) ? v.rem_h : v.h;
+            const bot = Number.isFinite(v.rem_l) ? v.rem_l : v.l;
+            const diff = p - (v.dir === 'up' ? top : bot);
             const meta = `${v.timestamp_et || v.when} · vol ×${v.volume_ratio || '2+'}${v.mitigated_pct ? ` · ${v.mitigated_pct}% mit.` : ''}`;
-            return `<div class="lbl-s" title="${esc(meta)}"><span class="${v.dir === 'up' ? 'gain' : 'loss'}">${v.dir === 'up' ? '▲' : '▼'}</span> ${fmtPrice(v.l, box.sym)}–${fmtPrice(v.h, box.sym)} · ${esc(v.when)} · ${fmtPts(diff)}</div>`;
+            return `<div class="lbl-s" title="${esc(meta)}"><span class="${v.dir === 'up' ? 'gain' : 'loss'}">${v.dir === 'up' ? '▲' : '▼'}</span> ${fmtPrice(bot, box.sym)}–${fmtPrice(top, box.sym)} · ${esc(v.when)}${v.mitigated_pct ? ` (${v.mitigated_pct}% mit.)` : ''} · ${fmtPts(diff)}</div>`;
           }).join('')}` : ''}
         <div class="lv-acts">
           <button class="ghost" type="button" data-copypine="${esc(box.sym)}" style="min-height:29px;font-size:12.5px">Copia livelli Pine Script</button>
@@ -1099,11 +1109,12 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
     const gaps = DASH.gaps || [];
     $('#gapl').innerHTML = gaps.length ? gaps.map(g => {
       const cls = g.gap >= 0 ? 'gain' : 'loss';
+      const isClosed = !!(g.closed || g.fill >= 100);
       return `<div class="gaprow" data-graf="${esc(g.s)}">
         <span class="sym">${esc(g.s)}</span>
         <span class="lbl-s">ap. ${fmtPrice(g.open)} · prec. ${fmtPrice(g.prev)} · ora ${fmtPrice(g.last)}</span>
         <span class="n ${cls}">gap ${fmtPct(g.gap)}</span>
-        <span class="fbw"><span class="fb" title="${g.fill}% del gap richiuso"><i style="width:${g.fill}%"></i></span><span class="lbl-s">${g.fill >= 100 ? 'chiuso' : `${g.fill}%`}</span></span>
+        <span class="fbw"><span class="fb" title="${g.fill}% del gap richiuso"><i style="width:${g.fill}%"></i></span><span class="lbl-s">${isClosed ? 'chiuso' : `${g.fill}%`}</span></span>
       </div>`;
     }).join('') : '<div class="empty">Nessun gap significativo rilevato oggi.</div>';
 
@@ -1478,7 +1489,13 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
     const star = e.target.closest('[data-star]');
     if (star) { e.stopPropagation(); toggleStar(star.dataset.star); return; }
     const g = e.target.closest('[data-g]');
-    if (g) { pzGroup = g.dataset.g; $$('#pz-tabs [data-g]').forEach(b => b.setAttribute('aria-pressed', b === g ? 'true' : 'false')); renderMovers(); return; }
+    if (g) {
+      pzGroup = g.dataset.g;
+      $$('#pz-tabs [data-g]').forEach(b => b.setAttribute('aria-pressed', b === g ? 'true' : 'false'));
+      $('#wl-tools').hidden = (pzGroup !== 'mia');
+      renderMovers();
+      return;
+    }
     const sb = e.target.closest('[data-s]');
     if (sb) { pzSort = sb.dataset.s; $$('#pz-filters [data-s]').forEach(b => b.setAttribute('aria-pressed', b === sb ? 'true' : 'false')); renderMovers(); return; }
     if (e.target.closest('#pz-piu')) { pzAll = !pzAll; renderMovers(); }
@@ -1521,16 +1538,19 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
     const reg = MACRO.regime || 'Neutro';
     const regCls = /on/i.test(reg) ? 'on' : (/off/i.test(reg) ? 'off' : (/attesa/i.test(reg) ? 'wait' : ''));
     const dirCls = d => /rialz/i.test(d) ? 'gain' : (/ribass/i.test(d) ? 'loss' : 'muted');
+    const fbBadge = MACRO.generated_by === 'fallback' ? '<span class="nat delay">Riepilogo automatico · AI non attiva</span>' : '';
+    const macroNews = (DASH?.news || []).slice(0, 12);
 
     $('#mc').innerHTML = `
       <div class="mc-head">
         <span class="regime ${regCls}">${esc(reg)}</span>
+        ${fbBadge}
         <div class="tit">${esc(MACRO.titolo || '')}</div>
       </div>
-      ${(MACRO.drivers?.length || MACRO.key_risks?.length) ? `
+      ${(MACRO.drivers?.length || MACRO.key_risks?.length || MACRO.released_today?.length) ? `
         <div class="mc-struct">
           ${MACRO.drivers?.length ? `<div class="mc-card"><b class="hd">Driver principali</b><ul>${MACRO.drivers.slice(0, 3).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
-          ${MACRO.key_risks?.length ? `<div class="mc-card"><b class="hd">Rischi chiave oggi</b><ul>${MACRO.key_risks.map(k => `<li>${esc(k)}</li>`).join('')}</ul></div>` : ''}
+          ${(MACRO.key_risks?.length || MACRO.released_today?.length) ? `<div class="mc-card">${MACRO.key_risks?.length ? `<b class="hd">Rischi chiave (prossime 48h)</b><ul>${MACRO.key_risks.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}${MACRO.released_today?.length ? `<b class="hd" style="margin-top:8px">Già usciti oggi</b><ul>${MACRO.released_today.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}</div>` : ''}
           ${MACRO.assets_impacted?.length ? `<div class="mc-card"><b class="hd">Asset impattati</b><div style="display:flex;flex-wrap:wrap;gap:6px">${MACRO.assets_impacted.map(a => `<span class="tag">${esc(a)}</span>`).join('')}</div>${MACRO.sintesi ? `<p class="lbl-s" style="margin:8px 0 0">${esc(MACRO.sintesi)}</p>` : ''}</div>` : ''}
         </div>` : `<p class="sin">${esc(MACRO.sintesi || '')}</p>`}
       <div class="mc-bias">
@@ -1547,9 +1567,10 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
         <div class="mc-sc">
           <h3>${esc(sc.titolo)} <span class="lbl-s">· ${esc(sc.quando || '')}</span></h3>
           <div class="lbl-s">${esc(sc.contesto || '')}</div>
-          ${(sc.casi || []).map(c => `<div class="mc-case"><span class="dot ${esc(c.tipo || 'linea')}"></span><div><b>${esc(c.nome)}</b> <span class="lbl-s">${esc(c.prob || '')}</span><br><span class="muted">${esc(c.condizione)}</span> → ${esc(c.effetto)}</div></div>`).join('')}
+          ${(sc.casi || []).map(c => `<div class="mc-case"><span class="dot ${esc(c.tipo || 'linea')}"></span><div><b>${esc(c.nome)}</b>${c.prob ? ` <span class="lbl-s">${esc(c.prob)}</span>` : ''}<br><span class="muted">${esc(c.condizione)}</span> → ${esc(c.effetto)}</div></div>`).join('')}
         </div>`).join('') : ''}
       ${MACRO.banche?.length ? `<details><summary>Banche centrali</summary><div class="mc-cb" style="margin-top:8px">${MACRO.banche.map(cb => `<div><b>${esc(cb.nome)}</b><span>${esc(cb.tasso)}</span><span class="muted">${esc(cb.nota)}</span><span class="lbl-s">prossima: ${esc(cb.prossima)}</span></div>`).join('')}</div></details>` : ''}
+      ${macroNews.length ? `<details><summary>News macro recenti da FinancialJuice (${macroNews.length})</summary><div style="margin-top:8px">${macroNews.map(n => `<div class="nw"><span class="t">${esc(n.t)}</span><span>${esc(n.h)}</span></div>`).join('')}</div></details>` : ''}
       ${MACRO.fonti?.length ? `<details><summary>Fonti (${MACRO.fonti.length})</summary><ul style="margin:6px 0 0 18px;padding:0;font-size:12.5px">${MACRO.fonti.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titolo)}</a></li>`).join('')}</ul></details>` : ''}`;
   }
 
@@ -1601,7 +1622,8 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
   function renderArticles() {
     if (!ARTI || !ARTI.articoli) return;
     let list = ARTI.articoli;
-    $('#ar-note').innerHTML = `<span class="ar-live">LIVE</span> ${list.length} articoli`;
+    const fbBadge = ARTI.generated_by === 'fallback' ? ' · <span class="nat delay">Riepilogo automatico · AI non attiva</span>' : '';
+    $('#ar-note').innerHTML = `<span class="ar-live">LIVE</span> ${list.length} articoli${fbBadge}`;
     if (arCat) list = list.filter(a => a.categoria === arCat);
     if (nwWlOnly) {
       list = list.filter(a => (a.asset_coinvolti || a.asset || []).some(s => stars.has(s)) || matchesWatchlistText(`${a.titolo} ${a.tldr || a.sottotitolo || ''}`));
@@ -1845,7 +1867,7 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
     $('#graf-tv').href = tvUrl(sym);
     const lvBox = DASH?.livelli?.find(b => b.sym === sym);
     const pineBtn = $('#graf-pine');
-    pineBtn.hidden = !lvBox;
+    pineBtn.hidden = !((sym === 'NQ=F' || sym === 'ES=F') && lvBox);
     pineBtn.dataset.copypine = sym;
     graf.hidden = false;
 
@@ -1941,9 +1963,11 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
       }
     }
     if (ovState.vt && lvBox?.vettoriali) {
-      for (const v of lvBox.vettoriali.slice(0, 10)) {
+      for (const v of lvBox.vettoriali.filter(x => !(typeof x.mitigated_pct === 'number' && x.mitigated_pct >= 75)).slice(0, 10)) {
+        const top = Number.isFinite(v.rem_h) ? v.rem_h : v.h;
+        const bot = Number.isFinite(v.rem_l) ? v.rem_l : v.l;
         candleSeries.createPriceLine({
-          price: v.dir === 'up' ? v.l : v.h, color: v.dir === 'up' ? '#00e676' : '#ff1744', lineWidth: 1,
+          price: v.dir === 'up' ? bot : top, color: v.dir === 'up' ? '#00e676' : '#ff1744', lineWidth: 1,
           lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: `V200 ${v.dir === 'up' ? '▲' : '▼'} ${(v.when || '').split(' ').pop()}`
         });
       }
@@ -2080,7 +2104,7 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
 
     const tasks = [
       fetchJsonOrBundle('status.json', '__RADAR_STATUS__').then(d => { STATUS = d; renderStatusPill(); refreshAllFreshness(); }),
-      fetchJsonOrBundle('dashboard.json', '__RADAR_DASH__').then(d => { DASH = d; renderRiskStripAndDashboard(); }),
+      fetchJsonOrBundle('dashboard.json', '__RADAR_DASH__').then(d => { DASH = d; renderRiskStripAndDashboard(); renderStatusPill(); }),
       fetchJsonOrBundle('heatmap.json', '__RADAR_HEAT__').then(d => { HEAT = d; hmRenderedForCurrentData = false; renderHeatmap(); refreshAllFreshness(); renderNewsPanel(); }),
       fetchJsonOrBundle('articoli.json', '__RADAR_ARTI__').then(d => { ARTI = d; renderNewsPanel(); }),
       fetchJsonOrBundle('macro.json', '__RADAR_MACRO__').then(d => { MACRO = d; renderMacro(); refreshAllFreshness(); })

@@ -56,20 +56,30 @@ foreach ($box in $dash.livelli) {
     if ($r.qui -or $null -eq $r.val) { continue }
     $lines.Add("f_hline($([double]$r.val), ""$($r.label)"", color.aqua, color.black, line.style_dashed)")
   }
-  if ($box.adr -and $null -ne $box.adr.upper) {
-    $lines.Add("f_hline($([double]$box.adr.upper), ""ADR +100%"", color.orange, color.white, line.style_dotted)")
-    $lines.Add("f_hline($([double]$box.adr.lower), ""ADR -100%"", color.orange, color.white, line.style_dotted)")
+  if ($box.adr) {
+    $uAdr = if ($null -ne $box.adr.intraday_upper) { $box.adr.intraday_upper } else { $box.adr.upper }
+    $lAdr = if ($null -ne $box.adr.intraday_lower) { $box.adr.intraday_lower } else { $box.adr.lower }
+    if ($null -ne $uAdr) { $lines.Add("f_hline($([double]$uAdr), ""ADR(14) +100% Intraday"", color.orange, color.white, line.style_dotted)") }
+    if ($null -ne $lAdr) { $lines.Add("f_hline($([double]$lAdr), ""ADR(14) -100% Intraday"", color.orange, color.white, line.style_dotted)") }
   }
   foreach ($br in $box.brinks) {
     if ($null -ne $br.h) { $lines.Add("f_hline($([double]$br.h), ""$($br.et_label) H"", color.yellow, color.black, line.style_dashed)") }
     if ($null -ne $br.l) { $lines.Add("f_hline($([double]$br.l), ""$($br.et_label) L"", color.yellow, color.black, line.style_dashed)") }
   }
-  foreach ($v in @($box.vettoriali | Select-Object -First 8)) {
+  foreach ($v in @($box.vettoriali | Where-Object { -not ($_.mitigated_pct -ge 75) } | Select-Object -First 8)) {
+    $top = if ($null -ne $v.rem_h) { [double]$v.rem_h } else { [double]$v.h }
+    $bot = if ($null -ne $v.rem_l) { [double]$v.rem_l } else { [double]$v.l }
     $col = if ($v.dir -eq 'up') { 'color.lime' } else { 'color.red' }
-    $lines.Add("f_vbox($([double]$v.h), $([double]$v.l), ""V200"", $col)")
+    $lines.Add("f_vbox($top, $bot, ""V200"", $col)")
   }
   $code = $lines -join "`n"
   if (-not (Test-PineSyntax $code $box.sym)) { $allOk = $false }
+  if (-not ($code -match 'array\.new_line' -and $code -match 'line\.delete' -and $code -match 'f_valid_scale')) {
+    Write-Host "  [FAIL] $($box.sym) - Mancano array var o f_valid_scale" -ForegroundColor Red
+    $allOk = $false
+  } else {
+    Write-Host "  [PASS] $($box.sym) - Array cleanup + f_valid_scale presenti" -ForegroundColor Green
+  }
 }
 
 if (-not $allOk) { exit 1 }
