@@ -85,16 +85,18 @@ function Fmt-ItNum([double]$v, [int]$dec = 2) {
 function Translate-EnToIt([string]$text) {
   if (-not $text) { return $text }
   try {
-    $u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=it&dt=t&q=$([Uri]::EscapeDataString($text))"
+    $prot = Protect-FinancialAcronyms $text
+    $u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=it&dt=t&q=$([Uri]::EscapeDataString($prot.masked))"
     $wc = New-Object TimeoutWebClient(10000)
     $wc.Encoding = [System.Text.Encoding]::UTF8
     $wc.Headers.Add('User-Agent', 'Mozilla/5.0')
     $raw = $wc.DownloadString($u)
     $wc.Dispose()
     $parsed = $raw | ConvertFrom-Json
-    return (($parsed[0] | ForEach-Object { $_[0] }) -join '')
+    $joined = (($parsed[0] | ForEach-Object { $_[0] }) -join '')
+    return (Restore-AndApplyGlossaryIt -Translated $joined -Tokens $prot.tokens)
   } catch {
-    return $text
+    return (Restore-AndApplyGlossaryIt -Translated $text -Tokens @{})
   }
 }
 
@@ -768,6 +770,8 @@ try {
   $itemsXml = @($fjXml.rss.channel.item | Select-Object -First 30)
   if ($itemsXml.Count -eq 0) { throw 'Feed FinancialJuice vuoto' }
   foreach ($item in $itemsXml) {
+    $titleClean = ($item.title -replace '^\s*FinancialJuice:\s*', '').Trim()
+    if (Test-IsNoiseHeadline $titleClean) { continue }
     $tStr = '--:--'; $tsItem = $null; $pubIso = $nowIso
     try {
       $dto = [DateTimeOffset]::Parse($item.pubDate)
@@ -776,14 +780,16 @@ try {
       $itDt = Convert-UnixToIt $tsItem
       $tStr = $itDt.ToString('HH:mm')
     } catch {}
-    $titleClean = ($item.title -replace '^\s*FinancialJuice:\s*', '').Trim()
-    $fjRawItems.Add([ordered]@{ t = $tStr; ts = $tsItem; pub_iso = $pubIso; raw_h = $titleClean; url = $item.link })
+    $fjRawItems.Add([ordered]@{ t = $tStr; ts = $tsItem; pub_iso = $pubIso; raw_h = $titleClean; it_h = $titleClean; url = $item.link })
     $fjNews.Add([ordered]@{ t = $tStr; ts = $tsItem; h = $titleClean; url = $item.link })
   }
   if ($fjNews.Count -gt 0) {
     $trTitles = Translate-LinesEnToIt @($fjNews | ForEach-Object { $_.h })
     for ($k = 0; $k -lt $fjNews.Count -and $k -lt $trTitles.Count; $k++) {
-      if ($trTitles[$k]) { $fjNews[$k].h = $trTitles[$k] }
+      if ($trTitles[$k]) {
+        $fjNews[$k].h = $trTitles[$k]
+        $fjRawItems[$k].it_h = $trTitles[$k]
+      }
     }
   }
   Mark-SourceOk 'financialjuice'
@@ -896,73 +902,77 @@ if (-not $SkipAI -and $geminiKey -and $aiDue) {
   try {
     if (Test-SimulatedFailure 'gemini_ai') { throw 'Simulato errore gemini_ai' }
     Write-Host "  Generazione analisi AI strutturata con $geminiModel..." -ForegroundColor Cyan
-    $topMoversStr = ($moversOut | Where-Object { $_.kind -eq 'azione' } | Sort-Object { [Math]::Abs($_.pct) } -Descending | Select-Object -First 10 | ForEach-Object { "$($_.s) $(Fmt-ItNum $_.pct 2)% ($($_.last))" }) -join ', '
-    $idxStr = ($indiciOut | ForEach-Object { "$($_.short)=$($_.last) ($($_.pct)%)" }) -join ', '
-    $fjStr = ($fjNews | Select-Object -First 15 | ForEach-Object { "- $($_.t) $($_.h)" }) -join "`n"
-    $calStr = ($calList | Select-Object -First 12 | ForEach-Object { "- $($_.day) $($_.time) [$($_.cc)/$($_.imp)] $($_.title) (attesa: $($_.forecast), prec: $($_.previous), actual: $($_.actual))" }) -join "`n"
-    $itNow = Convert-UnixToIt ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    $nowUnixMac = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $macroWin = Get-MacroEventWindows -CalList $calList -NowUnixSec $nowUnixMac
+    $groupedNewsForAi = Group-SimultaneousNews $fjRawItems
+    $topMoversStr = ($moversOut | Where-Object { $_.kind -eq 'azione' } | Sort-Object { [Math]::Abs($_.pct) } -Descending | Select-Object -First 10 | ForEach-Object { "$($_.s) $(Fmt-ItSignedPct $_.pct) ($($_.last))" }) -join ', '
+    $idxStr = ($indiciOut | ForEach-Object { "$($_.short)=$($_.last) ($(Fmt-ItSignedPct $_.pct))" }) -join ', '
+    $fjStr = ($groupedNewsForAi | Select-Object -First 12 | ForEach-Object { $tsAid = if ($null -ne $_.ts) { [long]$_.ts } else { 0L }; $nid = Get-FjArticleId $_.url $tsAid 0; "- [$nid | $($_.pub_iso)] $($_.it_h)" }) -join "`n"
+    $calUpStr = if ($macroWin.key_risks.Count -gt 0) { ($macroWin.key_risks | Select-Object -First 8) -join "`n" } else { 'Nessun evento imminente' }
+    $calRelStr = if ($macroWin.released_today.Count -gt 0) { ($macroWin.released_today | Select-Object -First 6) -join "`n" } else { 'Nessun dato già rilasciato oggi' }
+    $itNow = Convert-UnixToIt $nowUnixMac
     $todayItStr = $itNow.ToString('ddd d MMM yyyy, HH:mm', $ItCulture)
     $todayIsoDate = $itNow.ToString('yyyy-MM-dd')
 
     $prompt = @"
 Sei un analista finanziario senior italiano per il sito "Radar Mercati".
 Data e ora italiana attuale: $todayItStr.
-Dati LIVE:
+Nota fonti: i prezzi derivano da dati Yahoo Finance (ritardati), mai definirli "tempo reale" o "quotazioni live".
 Indici e futures: $idxStr
 Top movers Nasdaq 100: $topMoversStr
-Ultime news:
+Notizie ordinate (con id e pubDate ISO):
 $fjStr
-Eventi macro:
-$calStr
+Eventi macro FUTURI (ts_utc > now, prossime 48h):
+$calUpStr
+Eventi macro GIÀ RILASCIATI oggi:
+$calRelStr
 
-Restituisci SOLO JSON valido (senza markdown) con formato compatto e rigido:
+Restituisci SOLO JSON valido (senza markdown) con questo schema rigido:
 {
   "macro": {
-    "etichetta": "stringa breve es. Mer 23 · Focus macro e tech",
-    "regime": "Risk-on|Risk-off|Neutro|In attesa di catalyst",
-    "titolo": "titolo conciso",
+    "etichetta": "stringa breve es. Gio 24 dic · Analisi macro",
+    "regime": "Risk-on|Risk-off|Laterale|In attesa di catalyst",
+    "titolo": "titolo conciso con segno + esplicito sulle variazioni positive",
     "drivers": ["driver 1 max 15 parole", "driver 2", "driver 3"],
-    "key_risks": ["evento 1 con orario e impatto", "evento 2"],
-    "assets_impacted": ["NQ", "ES", "US10Y", "DXY", "Gold"],
-    "sintesi": "sintesi breve 2-3 frasi con i numeri reali",
+    "key_risks": ["solo eventi FUTURI dalle prossime 24-48h"],
+    "assets_impacted": ["NQ", "ES", "US10Y", "DXY", "GC"],
+    "sintesi": "2 frasi sintetiche con numeri reali e segno + per i rialzi",
     "bias": [
-      { "asset": "XAUUSD", "prezzo": "...", "direzione": "...", "supporti": ["..."], "resistenze": ["..."], "nota": "..." },
+      { "asset": "GC (Oro future)", "prezzo": "...", "direzione": "usa 'neutro · in equilibrio' se |pct|<0.25%", "supporti": ["..."], "resistenze": ["..."], "nota": "..." },
       { "asset": "NQ (Nasdaq 100)", "prezzo": "...", "direzione": "...", "supporti": ["..."], "resistenze": ["..."], "nota": "..." },
       { "asset": "ES (S&P 500)", "prezzo": "...", "direzione": "...", "supporti": ["..."], "resistenze": ["..."], "nota": "..." },
       { "asset": "DXY", "prezzo": "...", "direzione": "...", "supporti": ["..."], "resistenze": ["..."], "nota": "..." }
     ],
     "scenari": [
       {
-        "titolo": "...", "quando": "orario IT", "contesto": "...",
+        "titolo": "...", "quando": "09:30–16:00 ET", "contesto": "...",
         "casi": [
-          { "nome": "Scenario caldo", "tipo": "caldo", "prob": "30%", "condizione": "...", "effetto": "..." },
-          { "nome": "Scenario base", "tipo": "linea", "prob": "50%", "condizione": "...", "effetto": "..." },
-          { "nome": "Scenario freddo", "tipo": "freddo", "prob": "20%", "condizione": "...", "effetto": "..." }
+          { "nome": "Scenario rialzista", "tipo": "caldo", "condizione": "trigger di prezzo specifico", "effetto": "..." },
+          { "nome": "Scenario base", "tipo": "linea", "condizione": "...", "effetto": "..." },
+          { "nome": "Scenario ribassista", "tipo": "freddo", "condizione": "...", "effetto": "..." }
         ]
       }
-    ],
-    "banche": [
-      { "nome": "Fed", "tasso": "...", "prossima": "...", "nota": "..." },
-      { "nome": "BCE", "tasso": "...", "prossima": "...", "nota": "..." },
-      { "nome": "BoE", "tasso": "...", "prossima": "...", "nota": "..." },
-      { "nome": "BoJ", "tasso": "...", "prossima": "...", "nota": "..." }
     ]
   },
   "articoli": [
     {
-      "slug": "breve-slug-ascii",
-      "breaking": true,
+      "id": "fj-<id_numerico> oppure review-YYYY-MM-DD",
+      "t": "ISO timestamp pubDate originale della notizia",
+      "breaking": false,
       "categoria": "azionario|materie|tassi|crypto|macro|review",
-      "titolo": "Titolo incisivo in italiano",
-      "tldr": "1 frase secca che riassume il fatto",
-      "impatto_mercato": "1-2 righe operative su impatto indici/tassi/asset",
-      "asset_coinvolti": ["NQ", "ES"],
+      "titolo": "Titolo incisivo in italiano (no VIA al posto di EIA)",
+      "tldr": "1 frase distinta dal titolo che spiega il succo",
+      "impatto_mercato": "1-2 righe operative specifiche (actual vs forecast o driver settoriali, vietato boilerplate generico)",
+      "asset_coinvolti": ["solo asset pertinenti es. CL/RB/XLE per petrolio o BTC/ETH per crypto"],
       "testo": ["Dettaglio 1", "Dettaglio 2"],
-      "livelli": ["NQ: ...", "ES: ..."]
+      "livelli": ["solo se pertinente a indici/futures"]
     }
   ]
 }
-Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e review.
+Regole tassative:
+1) Assegna 'In attesa di catalyst' SOLO se c'è un evento ad alto impatto futuro entro 6 ore; altrimenti Risk-on/Risk-off/Laterale.
+2) NON inventare probabilità numeriche (%) sugli scenari e NON includere array 'banche' o copia di 15 'news'.
+3) Classifica ogni notizia nella categoria reale (EIA/greggio -> 'materie' con asset CL/RB/XLE; mai in crypto o tassi). Se una categoria non ha notizie reali oggi, non forzarne di finte.
 "@
 
     $aiResult = Invoke-RadarGemini -Prompt $prompt -Model $geminiModel -FallbackModel $geminiFallbackModel -ApiKey $geminiKey -TimeoutSec 40
@@ -973,24 +983,25 @@ Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e rev
     Write-Host "  Analisi AI ricevuta dal modello $($aiResult.Model)." -ForegroundColor Cyan
 
     if ($parsedAi.macro) {
+      $aiRegime = if ($macroWin.has_catalyst_soon) { 'In attesa di catalyst' } elseif ($parsedAi.macro.regime -eq 'In attesa di catalyst' -and -not $macroWin.has_catalyst_soon) { 'Laterale' } else { $parsedAi.macro.regime }
+      $aiKeyRisks = if ($macroWin.key_risks.Count -gt 0) { @($macroWin.key_risks | Select-Object -First 4) } else { @($parsedAi.macro.key_risks | Where-Object { $_ } | Select-Object -First 4) }
       $macroOut = [ordered]@{
         data              = $todayIsoDate
         etichetta         = $parsedAi.macro.etichetta
         aggiornato        = $nowIso
         generated_by      = 'gemini'
         gemini_model_used = $aiResult.Model
-        regime            = $parsedAi.macro.regime
-        titolo          = $parsedAi.macro.titolo
-        drivers         = @($parsedAi.macro.drivers | Select-Object -First 3)
-        key_risks       = @($parsedAi.macro.key_risks)
-        assets_impacted = @($parsedAi.macro.assets_impacted)
-        sintesi         = $parsedAi.macro.sintesi
-        bias            = $parsedAi.macro.bias
-        scenari         = $parsedAi.macro.scenari
-        news            = @($fjNews | Select-Object -First 15 | ForEach-Object { [ordered]@{ ora = $_.t; titolo = $_.h; fonte = 'FinancialJuice' } })
-        banche          = $parsedAi.macro.banche
-        fonti           = @(
-          [ordered]@{ titolo = 'Yahoo Finance — quotazioni live'; url = 'https://finance.yahoo.com/' },
+        regime            = $aiRegime
+        titolo            = $parsedAi.macro.titolo
+        drivers           = @($parsedAi.macro.drivers | Select-Object -First 3)
+        key_risks         = $aiKeyRisks
+        released_today    = @($macroWin.released_today)
+        assets_impacted   = @($parsedAi.macro.assets_impacted)
+        sintesi           = $parsedAi.macro.sintesi
+        bias              = $parsedAi.macro.bias
+        scenari           = $parsedAi.macro.scenari
+        fonti             = @(
+          [ordered]@{ titolo = 'Yahoo Finance — dati Yahoo Finance (ritardati)'; url = 'https://finance.yahoo.com/' },
           [ordered]@{ titolo = 'FinancialJuice — feed news'; url = 'https://www.financialjuice.com/' },
           [ordered]@{ titolo = 'ForexFactory — calendario economico'; url = 'https://www.forexfactory.com/calendar' }
         )
@@ -1002,33 +1013,38 @@ Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e rev
     if ($parsedAi.articoli) {
       $newArticles = New-Object System.Collections.Generic.List[object]
       $seenIds = New-Object System.Collections.Generic.HashSet[string]
+      $seenTitles = New-Object System.Collections.Generic.HashSet[string]
       foreach ($a in @($parsedAi.articoli)) {
-        $id = "$todayIsoDate-$($a.slug)"
+        $id = if ($a.id) { [string]$a.id } elseif ($a.slug) { "ai-$todayIsoDate-$($a.slug)" } else { "ai-$todayIsoDate-$($newArticles.Count + 1)" }
+        $normTitle = ([string]$a.titolo).Trim().ToLowerInvariant()
+        if ($seenIds.Contains($id) -or ($normTitle -and $seenTitles.Contains($normTitle))) { continue }
         [void]$seenIds.Add($id)
+        if ($normTitle) { [void]$seenTitles.Add($normTitle) }
         $newArticles.Add([ordered]@{
           id              = $id
-          t               = $nowIso
+          t               = if ($a.t) { $a.t } else { $nowIso }
+          generated_by    = 'gemini'
           breaking        = [bool]$a.breaking
           categoria       = $a.categoria
           titolo          = $a.titolo
           tldr            = $a.tldr
-          sottotitolo     = $a.tldr
           impatto_mercato = $a.impatto_mercato
-          perche          = $a.impatto_mercato
           asset_coinvolti = @($a.asset_coinvolti)
-          asset           = @($a.asset_coinvolti)
           testo           = @($a.testo)
           livelli         = @($a.livelli)
           fonti           = @(
-            [ordered]@{ titolo = 'FinancialJuice — feed live'; url = 'https://www.financialjuice.com/' },
-            [ordered]@{ titolo = 'Yahoo Finance — dati di mercato'; url = 'https://finance.yahoo.com/' }
+            [ordered]@{ titolo = 'FinancialJuice — feed RSS'; url = 'https://www.financialjuice.com/' },
+            [ordered]@{ titolo = 'Yahoo Finance — dati di mercato (ritardati)'; url = 'https://finance.yahoo.com/' }
           )
         })
       }
       if ($prevArti -and $prevArti.articoli) {
         foreach ($oldA in $prevArti.articoli) {
-          if (-not $seenIds.Contains($oldA.id) -and $newArticles.Count -lt 180) {
+          $oldNorm = ([string]$oldA.titolo).Trim().ToLowerInvariant()
+          if ($oldA.id -match '^\d{4}-\d{2}-\d{2}-fj-\d+$') { continue }
+          if (-not $seenIds.Contains($oldA.id) -and (-not $seenTitles.Contains($oldNorm)) -and $newArticles.Count -lt 180) {
             [void]$seenIds.Add($oldA.id)
+            if ($oldNorm) { [void]$seenTitles.Add($oldNorm) }
             $newArticles.Add($oldA)
           }
         }
@@ -1050,7 +1066,7 @@ Genera 6 articoli nelle categorie azionario, materie, tassi, crypto, macro e rev
   }
 }
 
-# Fallback strutturato dai dati live se Gemini non è attivo o ha fallito
+# Fallback strutturato dai dati Yahoo Finance (ritardati) se Gemini non è attivo o ha fallito
 if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
   $nq = $indiciOut | Where-Object { $_.short -eq 'NQ' } | Select-Object -First 1
   $es = $indiciOut | Where-Object { $_.short -eq 'ES' } | Select-Object -First 1
@@ -1059,22 +1075,28 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
   $dxy = $indiciOut | Where-Object { $_.short -eq 'DXY' } | Select-Object -First 1
   $topUp = $moversOut | Where-Object { $_.kind -eq 'azione' } | Sort-Object -Property pct -Descending | Select-Object -First 1
   $topDn = $moversOut | Where-Object { $_.kind -eq 'azione' } | Sort-Object -Property pct | Select-Object -First 1
-  $itNow = Convert-UnixToIt ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+  $nowUnixFb = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+  $itNow = Convert-UnixToIt $nowUnixFb
   $todayIsoDate = $itNow.ToString('yyyy-MM-dd')
   $etLabel = $itNow.ToString('ddd d MMM', $ItCulture)
+  $macroWin = Get-MacroEventWindows -CalList $calList -NowUnixSec $nowUnixFb
 
-  $regime = if ($nq.pct -ge 0.4 -and $es.pct -ge 0.25) { 'Risk-on' }
+  $regime = if ($macroWin.has_catalyst_soon) { 'In attesa di catalyst' }
+    elseif ($nq.pct -ge 0.4 -and $es.pct -ge 0.25) { 'Risk-on' }
     elseif ($nq.pct -le -0.4 -and $es.pct -le -0.25) { 'Risk-off' }
-    elseif (@($calList | Where-Object { $_.imp -eq 'alto' }).Count -gt 0) { 'In attesa di catalyst' }
-    else { 'Neutro' }
+    else { 'Laterale' }
 
   $drivers = @(
-    "Nasdaq 100 $(Fmt-ItNum $nq.pct 2)% ($(Fmt-ItNum $nq.last)) e S&P 500 $(Fmt-ItNum $es.pct 2)% ($(Fmt-ItNum $es.last))",
-    "Ampiezza Nasdaq 100: $ndxUp in rialzo / $ndxDn in ribasso · Leader $($topUp.s) ($(Fmt-ItNum $topUp.pct 2)%), fanalino $($topDn.s) ($(Fmt-ItNum $topDn.pct 2)%)",
-    "Treasury 10Y $(Fmt-ItNum $tnx.last 2)% ($(Fmt-ItNum $tnx.pct 2)%) · Dollaro DXY $(Fmt-ItNum $dxy.last 2) · Oro $(Fmt-ItNum $gc.last 2)"
+    "Nasdaq 100 $(Fmt-ItSignedPct $nq.pct) ($(Fmt-ItNum $nq.last)) e S&P 500 $(Fmt-ItSignedPct $es.pct) ($(Fmt-ItNum $es.last))",
+    "Ampiezza Nasdaq 100: $ndxUp in rialzo / $ndxDn in ribasso · Leader $($topUp.s) ($(Fmt-ItSignedPct $topUp.pct)), fanalino $($topDn.s) ($(Fmt-ItSignedPct $topDn.pct))",
+    "Treasury 10Y $(Fmt-ItNum $tnx.last 2)% ($(Fmt-ItSignedPct $tnx.pct)) · Dollaro DXY $(Fmt-ItNum $dxy.last 2) · Oro $(Fmt-ItNum $gc.last 2)"
   )
-  $keyRisks = @($calList | Where-Object { $_.imp -eq 'alto' -or $_.imp -eq 'medio' } | Select-Object -First 3 | ForEach-Object { "$($_.day) $($_.time) ($($_.cc)): $($_.title)" })
-  if ($keyRisks.Count -eq 0) { $keyRisks = @('Nessun evento ad alto impatto imminente nel calendario settimanale') }
+  $keyRisks = if ($macroWin.key_risks.Count -gt 0) { @($macroWin.key_risks | Select-Object -First 4) } else { @('Nessun evento ad alto/medio impatto previsto nelle prossime 48h') }
+
+  $gcDir = Get-NeutralOrDirectionalBias $gc.pct 'rialzista · tenuta sui massimi intraday' 'ribassista · pressione sui minimi intraday'
+  $nqDir = Get-NeutralOrDirectionalBias $nq.pct 'rialzista · ampiezza positiva' 'ribassista · pressione sui tecnologici'
+  $esDir = Get-NeutralOrDirectionalBias $es.pct 'rialzista · flusso costruttivo' 'ribassista · alleggerimento sul paniere'
+  $dxyDir = Get-NeutralOrDirectionalBias $dxy.pct 'rialzista · dollaro in rafforzamento' 'ribassista · dollaro debole'
 
   $macroFb = [ordered]@{
     data              = $todayIsoDate
@@ -1083,38 +1105,32 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
     generated_by      = 'fallback'
     gemini_model_used = $null
     regime            = $regime
-    titolo          = "Regime $regime · NQ $(Fmt-ItNum $nq.pct 2)% · ES $(Fmt-ItNum $es.pct 2)% · US10Y $(Fmt-ItNum $tnx.last 2)%"
-    drivers         = $drivers
-    key_risks       = $keyRisks
-    assets_impacted = @('NQ', 'ES', 'US10Y', 'DXY', 'Gold')
-    sintesi         = "Nasdaq future a $(Fmt-ItNum $nq.last) ($(Fmt-ItNum $nq.pct 2)%), S&P future a $(Fmt-ItNum $es.last) ($(Fmt-ItNum $es.pct 2)%), Treasury 10Y al $(Fmt-ItNum $tnx.last 2)%."
-    bias            = @(
-      [ordered]@{ asset = 'XAUUSD'; prezzo = "Future $(Fmt-ItNum $gc.last) ($(Fmt-ItNum $gc.pct 2)%)"; direzione = if ($gc.pct -ge 0) { 'rialzista · tenuta sui massimi intraday' } else { 'ribassista · pressione sui minimi intraday' }; supporti = @("$(Fmt-ItNum $gc.min)"); resistenze = @("$(Fmt-ItNum $gc.max)"); nota = 'Range intraday da Yahoo Finance.' },
-      [ordered]@{ asset = 'NQ (Nasdaq 100)'; prezzo = "$(Fmt-ItNum $nq.last) ($(Fmt-ItNum $nq.pct 2)%)"; direzione = if ($nq.pct -ge 0) { 'rialzista · ampiezza positiva' } else { 'neutrale con debolezza · selettivo' }; supporti = @("$(Fmt-ItNum $nq.min)"); resistenze = @("$(Fmt-ItNum $nq.max)"); nota = "Leader: $($topUp.s) ($(Fmt-ItNum $topUp.pct 2)%)." },
-      [ordered]@{ asset = 'ES (S&P 500)'; prezzo = "$(Fmt-ItNum $es.last) ($(Fmt-ItNum $es.pct 2)%)"; direzione = if ($es.pct -ge 0) { 'rialzista · flusso costruttivo' } else { 'neutrale · consolidamento' }; supporti = @("$(Fmt-ItNum $es.min)"); resistenze = @("$(Fmt-ItNum $es.max)"); nota = 'Livelli intraday da future CME.' },
-      [ordered]@{ asset = 'DXY'; prezzo = "$(Fmt-ItNum $dxy.last) ($(Fmt-ItNum $dxy.pct 2)%)"; direzione = if ($dxy.pct -ge 0) { 'forte · supporto su dollaro' } else { 'debole · favorisce asset di rischio' }; supporti = @("$(Fmt-ItNum $dxy.min)"); resistenze = @("$(Fmt-ItNum $dxy.max)"); nota = 'Indice dollaro USA.' }
+    titolo            = "Regime $regime · NQ $(Fmt-ItSignedPct $nq.pct) · ES $(Fmt-ItSignedPct $es.pct) · US10Y $(Fmt-ItNum $tnx.last 2)%"
+    drivers           = $drivers
+    key_risks         = $keyRisks
+    released_today    = @($macroWin.released_today)
+    assets_impacted   = @('NQ', 'ES', 'US10Y', 'DXY', 'GC')
+    sintesi           = "Nasdaq future a $(Fmt-ItNum $nq.last) ($(Fmt-ItSignedPct $nq.pct)), S&P future a $(Fmt-ItNum $es.last) ($(Fmt-ItSignedPct $es.pct)), Treasury 10Y al $(Fmt-ItNum $tnx.last 2)%."
+    bias              = @(
+      [ordered]@{ asset = 'GC (Oro future)'; prezzo = "$(Fmt-ItNum $gc.last) ($(Fmt-ItSignedPct $gc.pct))"; direzione = $gcDir; supporti = @("$(Fmt-ItNum $gc.min)"); resistenze = @("$(Fmt-ItNum $gc.max)"); nota = 'Range intraday · dati Yahoo Finance (ritardati).' },
+      [ordered]@{ asset = 'NQ (Nasdaq 100)'; prezzo = "$(Fmt-ItNum $nq.last) ($(Fmt-ItSignedPct $nq.pct))"; direzione = $nqDir; supporti = @("$(Fmt-ItNum $nq.min)"); resistenze = @("$(Fmt-ItNum $nq.max)"); nota = "Leader: $($topUp.s) ($(Fmt-ItSignedPct $topUp.pct)) · dati Yahoo Finance (ritardati)." },
+      [ordered]@{ asset = 'ES (S&P 500)'; prezzo = "$(Fmt-ItNum $es.last) ($(Fmt-ItSignedPct $es.pct))"; direzione = $esDir; supporti = @("$(Fmt-ItNum $es.min)"); resistenze = @("$(Fmt-ItNum $es.max)"); nota = 'Livelli intraday · dati Yahoo Finance (ritardati).' },
+      [ordered]@{ asset = 'DXY'; prezzo = "$(Fmt-ItNum $dxy.last 2) ($(Fmt-ItSignedPct $dxy.pct))"; direzione = $dxyDir; supporti = @("$(Fmt-ItNum $dxy.min 2)"); resistenze = @("$(Fmt-ItNum $dxy.max 2)"); nota = 'Indice dollaro USA · dati Yahoo Finance (ritardati).' }
     )
-    scenari         = @(
+    scenari           = @(
       [ordered]@{
-        titolo = 'Movimento principale della seduta'
+        titolo = 'Livelli chiave della seduta NY'
         quando = '09:30–16:00 ET'
-        contesto = 'Monitoraggio dei livelli intraday e delle news in tempo reale.'
+        contesto = 'Trigger di prezzo basati sul range intraday da dati Yahoo Finance (ritardati).'
         casi = @(
-          [ordered]@{ nome = 'Estensione rialzista'; tipo = 'caldo'; prob = '35%'; condizione = "Rottura sopra $(Fmt-ItNum $nq.max) su NQ"; effetto = 'Continua la pressione in acquisto sui semiconduttori e big tech.' },
-          [ordered]@{ nome = 'Bilanciamento nel range'; tipo = 'linea'; prob = '40%'; condizione = "Prezzo compreso tra $(Fmt-ItNum $nq.min) e $(Fmt-ItNum $nq.max)"; effetto = 'Rotazione settoriale senza direzionalità marcata.' },
-          [ordered]@{ nome = 'Ritracciamento sotto i minimi'; tipo = 'freddo'; prob = '25%'; condizione = "Perdita di $(Fmt-ItNum $nq.min) su NQ"; effetto = 'Test delle vettoriali PVSRA inferiori e aumento del VIX.' }
+          [ordered]@{ nome = 'Estensione rialzista'; tipo = 'caldo'; condizione = "Tenuta sopra $(Fmt-ItNum $nq.max) su NQ"; effetto = 'Continuità rialzista sui principali titoli guida del Nasdaq 100.' },
+          [ordered]@{ nome = 'Equilibrio nel range'; tipo = 'linea'; condizione = "Prezzo compreso tra $(Fmt-ItNum $nq.min) e $(Fmt-ItNum $nq.max)"; effetto = 'Alternanza tra i settori senza spinta direzionale.' },
+          [ordered]@{ nome = 'Pressione ribassista'; tipo = 'freddo'; condizione = "Rottura sotto $(Fmt-ItNum $nq.min) su NQ"; effetto = 'Test delle aree inferiori con possibile salita della volatilità.' }
         )
       }
     )
-    news            = @($fjNews | Select-Object -First 15 | ForEach-Object { [ordered]@{ ora = $_.t; titolo = $_.h; fonte = 'FinancialJuice' } })
-    banche          = @(
-      [ordered]@{ nome = 'Fed'; tasso = 'Monitoraggio FOMC'; prossima = 'Prossima riunione FOMC'; nota = 'Dati inflazione e lavoro USA.' },
-      [ordered]@{ nome = 'BCE'; tasso = 'Area Euro'; prossima = 'Prossimo consiglio BCE'; nota = 'Inflazione e crescita europea.' },
-      [ordered]@{ nome = 'BoE'; tasso = 'Regno Unito'; prossima = 'Prossimo MPC'; nota = 'Politica monetaria UK.' },
-      [ordered]@{ nome = 'BoJ'; tasso = 'Giappone'; prossima = 'Prossima riunione BoJ'; nota = 'Controllo rendimenti e yen.' }
-    )
-    fonti           = @(
-      [ordered]@{ titolo = 'Yahoo Finance — quotazioni live'; url = 'https://finance.yahoo.com/' },
+    fonti             = @(
+      [ordered]@{ titolo = 'Yahoo Finance — dati Yahoo Finance (ritardati)'; url = 'https://finance.yahoo.com/' },
       [ordered]@{ titolo = 'FinancialJuice — feed news'; url = 'https://www.financialjuice.com/' },
       [ordered]@{ titolo = 'ForexFactory — calendario economico'; url = 'https://www.forexfactory.com/calendar' }
     )
@@ -1122,41 +1138,80 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
   $macroFbJson = $macroFb | ConvertTo-Json -Depth 7 -Compress
   if (Write-JsonIfChanged (Join-Path $Root 'macro.json') $macroFbJson) { $script:AnyDataChanged = $true }
 
-  if ($fjNews.Count -gt 0) {
+  $srcForArticles = if ($fjRawItems.Count -gt 0) {
+    Group-SimultaneousNews $fjRawItems
+  } else {
+    @($fjNews | Where-Object { -not (Test-IsNoiseHeadline $_.h) } | ForEach-Object { [ordered]@{ t = $_.t; ts = $_.ts; pub_iso = $nowIso; raw_h = $_.h; it_h = $_.h; url = $_.url; sub_it = @($_.h) } })
+  }
+
+  if ($srcForArticles.Count -gt 0) {
     $fbArticles = New-Object System.Collections.Generic.List[object]
-    $cats = @('macro', 'azionario', 'materie', 'tassi', 'crypto', 'review')
-    $idxCat = 0
-    foreach ($n in ($fjNews | Select-Object -First 6)) {
-      $cat = $cats[$idxCat % $cats.Count]
-      $idxCat++
-      $tldrTxt = "Aggiornamento delle $($n.t): $($n.h)."
-      $impTxt = "Possibile impatto su volatilità intraday: NQ $(Fmt-ItNum $nq.last) ($(Fmt-ItNum $nq.pct 2)%), ES $(Fmt-ItNum $es.last) ($(Fmt-ItNum $es.pct 2)%)."
+    $seenIds = New-Object System.Collections.Generic.HashSet[string]
+    $seenTitles = New-Object System.Collections.Generic.HashSet[string]
+    $idxFallback = 0
+
+    foreach ($n in ($srcForArticles | Select-Object -First 10)) {
+      $idxFallback++
+      $tsArg = if ($null -ne $n.ts) { [long]$n.ts } else { 0L }
+      $artId = Get-FjArticleId $n.url $tsArg $idxFallback
+      $headIt = if ($n.it_h) { $n.it_h } else { $n.raw_h }
+      $normT = $headIt.Trim().ToLowerInvariant()
+      if ($seenIds.Contains($artId) -or $seenTitles.Contains($normT)) { continue }
+      [void]$seenIds.Add($artId)
+      [void]$seenTitles.Add($normT)
+
+      $cls = Get-ArticleClassification -RawHeadline $n.raw_h -ItHeadline $headIt
+      $subLines = @($n.sub_it | Where-Object { $_ } | Select-Object -Unique)
+      $tldrTxt = if ($subLines.Count -gt 1) {
+        "Pacchetto di $($subLines.Count) aggiornamenti simultanei alle $($n.t): " + ($subLines -join ' · ')
+      } elseif ($cls.categoria -eq 'materie') {
+        "Segnalazione su energia e materie prime alle $($n.t); attenzione ai riflessi su petrolio ($($cls.asset_coinvolti -join ', ')) e inflazione."
+      } elseif ($cls.categoria -eq 'tassi') {
+        "Aggiornamento su rendimenti e politica monetaria alle $($n.t); riferimento diretto su Treasury ($($tnx.last)%) e cambio DXY."
+      } elseif ($cls.categoria -eq 'crypto') {
+        "Novità sul comparto asset digitali rilevata alle $($n.t) con focus sui flussi ($($cls.asset_coinvolti -join ', '))."
+      } else {
+        "Sviluppo rilevante delle $($n.t) su $($cls.categoria): monitoraggio dell'impatto su $($cls.asset_coinvolti -join ', ')."
+      }
+
+      $impTxt = switch ($cls.categoria) {
+        'materie'   { "Driver diretto per greggio e distillati (CL/RB) ed energia S&P (XLE), con effetti secondari sulle aspettative d'inflazione." }
+        'tassi'     { "Sensibilità su curva Treasury (US10Y $(Fmt-ItNum $tnx.last 2)%, $(Fmt-ItSignedPct $tnx.pct)) e dollaro DXY ($(Fmt-ItSignedPct $dxy.pct))." }
+        'crypto'    { "Impatto confinato a Bitcoin/Ethereum e titoli esposti agli asset digitali." }
+        'azionario' { "Movimenti concentrati sui singoli titoli citati e sul comparto Nasdaq 100 ($(Fmt-ItSignedPct $nq.pct))." }
+        default     { "Contesto di seduta: NQ $(Fmt-ItSignedPct $nq.pct), ES $(Fmt-ItSignedPct $es.pct), DXY $(Fmt-ItSignedPct $dxy.pct)." }
+      }
+
+      $lvList = if ($cls.include_idx_levels) {
+        @("NQ: max intraday $(Fmt-ItNum $nq.max) · min $(Fmt-ItNum $nq.min)", "ES: max intraday $(Fmt-ItNum $es.max) · min $(Fmt-ItNum $es.min)")
+      } else { @() }
+
       $fbArticles.Add([ordered]@{
-        id              = "$todayIsoDate-fj-$idxCat"
-        t               = $nowIso
-        breaking        = ($idxCat -eq 1)
-        categoria       = $cat
-        titolo          = $n.h
+        id              = $artId
+        t               = if ($n.pub_iso) { $n.pub_iso } else { $nowIso }
+        generated_by    = 'fallback'
+        breaking        = ($fbArticles.Count -eq 0)
+        categoria       = $cls.categoria
+        titolo          = $headIt
         tldr            = $tldrTxt
-        sottotitolo     = $tldrTxt
         impatto_mercato = $impTxt
-        perche          = $impTxt
-        asset_coinvolti = @('NQ', 'ES', 'US10Y')
-        asset           = @('NQ', 'ES', 'US10Y')
+        asset_coinvolti = @($cls.asset_coinvolti)
         testo           = @(
-          "Notizia rilevata alle $($n.t) (ora italiana): $($n.h).",
-          "Contesto prezzi: Nasdaq 100 future $(Fmt-ItNum $nq.last) ($(Fmt-ItNum $nq.pct 2)%), S&P 500 future $(Fmt-ItNum $es.last) ($(Fmt-ItNum $es.pct 2)%), Treasury 10Y $(Fmt-ItNum $tnx.last 2)%, Oro $(Fmt-ItNum $gc.last)."
+          "Segnalazione FinancialJuice delle $($n.t) (ora italiana).",
+          $(if ($subLines.Count -gt 1) { $subLines -join ' | ' } else { "Riferimenti di contesto (dati Yahoo Finance ritardati): $($cls.asset_coinvolti -join ', ')." })
         )
-        livelli         = @("NQ: $(Fmt-ItNum $nq.max) sopra, $(Fmt-ItNum $nq.min) sotto", "ES: $(Fmt-ItNum $es.max) sopra, $(Fmt-ItNum $es.min) sotto")
+        livelli         = $lvList
         fonti           = @([ordered]@{ titolo = 'FinancialJuice'; url = if ($n.url) { $n.url } else { 'https://www.financialjuice.com/' } })
       })
     }
+
     if ($prevArti -and $prevArti.articoli) {
-      $seen = New-Object System.Collections.Generic.HashSet[string]
-      foreach ($na in $fbArticles) { [void]$seen.Add($na.id) }
       foreach ($oa in $prevArti.articoli) {
-        if (-not $seen.Contains($oa.id) -and $fbArticles.Count -lt 180) {
-          [void]$seen.Add($oa.id)
+        if ($oa.id -match '^\d{4}-\d{2}-\d{2}-fj-\d+$') { continue }
+        $oldNormT = ([string]$oa.titolo).Trim().ToLowerInvariant()
+        if (-not $seenIds.Contains($oa.id) -and (-not $seenTitles.Contains($oldNormT)) -and $fbArticles.Count -lt 180) {
+          [void]$seenIds.Add($oa.id)
+          if ($oldNormT) { [void]$seenTitles.Add($oldNormT) }
           $fbArticles.Add($oa)
         }
       }

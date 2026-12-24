@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Tmp = Join-Path $env:TEMP "radar_resilience_test_$([Guid]::NewGuid().ToString('N').Substring(0,6))"
 New-Item -ItemType Directory -Force -Path $Tmp | Out-Null

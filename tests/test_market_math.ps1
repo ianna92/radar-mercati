@@ -206,5 +206,41 @@ $rvolVal = Get-SessionRvol -CurrentVol 260000 -AvgDailyVol 1000000 -UnixSec $rvo
 Assert-True ($rvolVal -ge 0.95 -and $rvolVal -le 1.05) "RVOL al 26% seduta NY con vol 26% = $rvolVal (~1.0)"
 Assert-Eq (Round-ToTick 28123.38 0.25) 28123.5 "Tick rounding 0.25 (28123.38 -> 28123.5)"
 
+Write-Host "`n=== 7. Test Glossario, Classificazione Articoli e Finestra Macro Fase 4 ===" -ForegroundColor Cyan
+$prot = Protect-FinancialAcronyms "EIA crude oil inventories +2.4M; MOO Imbalance; ship hit mine"
+$rest = Restore-AndApplyGlossaryIt -Translated ($prot.masked -replace 'EIA','VIA') -Tokens $prot.tokens
+Assert-True ($rest -notlike '*VIA*' -and $rest -like '*EIA*') "Acronimo EIA protetto (nessun VIA)"
+Assert-True ($rest -like '*di barili*') "Scorte petrolifere includono 'di barili'"
+Assert-True ($rest -like '*Sbilanciamento MOO*') "MOO Imbalance tradotto in Sbilanciamento MOO"
+$glMine = Restore-AndApplyGlossaryIt -Translated "Nave cisterna ha colpito una miniera nello Stretto di Hormuz" -Tokens @{}
+Assert-True ($glMine -like '*colpito una mina*' -and $glMine -notlike '*miniera*') "Nave hit mine tradotto 'mina' (non miniera)"
+$glAuction = Restore-AndApplyGlossaryIt -Translated "US Treasury alto rendimento all'asta 4,16%" -Tokens @{}
+Assert-True ($glAuction -like "*rendimento massimo d'asta*") "High yield at auction tradotto correttamente"
+
+Assert-True (Test-IsNoiseHeadline "US Treasury Auction Schedule for Dec 24") "US Treasury Auction Schedule filtrata come rumore"
+Assert-Eq (Get-FjArticleId "https://www.financialjuice.com/News/9907466/MOO-Imbalance.aspx?xy=rss") "fj-9907466" "ID articolo stabile fj-9907466"
+
+$clsEia = Get-ArticleClassification -RawHeadline "EIA Crude Oil Inventories +2.1M" -ItHeadline "EIA scorte greggio"
+Assert-Eq $clsEia.categoria "materie" "Notizia EIA classificata in 'materie' (mai crypto/tassi)"
+Assert-True ($clsEia.asset_coinvolti -contains 'CL' -and $clsEia.asset_coinvolti -contains 'XLE') "Notizia EIA mappa CL/RB/XLE"
+Assert-True (-not $clsEia.include_idx_levels) "Notizia EIA non appiccica livelli NQ/ES"
+
+$grp = @(Group-SimultaneousNews @(
+  [ordered]@{ t='16:30'; ts=1798043400; pub_iso='2026-12-23T15:30:00Z'; raw_h='EIA Crude Oil Inventories +2M'; it_h='EIA Greggio +2M'; url='u1' },
+  [ordered]@{ t='16:30'; ts=1798043410; pub_iso='2026-12-23T15:30:10Z'; raw_h='EIA Gasoline Inventories -1M'; it_h='EIA Benzina -1M'; url='u2' }
+))
+Assert-Eq $grp.Count 1 "Flash EIA simultanei raggruppati in 1 articolo"
+
+$nowM = New-NyUnix 2026 3 18 10 0
+$mWin = Get-MacroEventWindows -NowUnixSec $nowM -CalList @(
+  [ordered]@{ day='mer 18 mar'; time='08:30'; ts_utc=($nowM - 5400); imp='alto'; cc='USD'; title='Past Event'; actual='3.1%'; forecast='3.0%' },
+  [ordered]@{ day='mer 18 mar'; time='14:00'; ts_utc=($nowM + 14400); imp='alto'; cc='USD'; title='FOMC Statement'; forecast='4.25%' },
+  [ordered]@{ day='ven 20 mar'; time='12:00'; ts_utc=($nowM + 180000); imp='medio'; cc='EUR'; title='Too Far Event'; forecast='' }
+)
+Assert-Eq $mWin.key_risks.Count 1 "key_risks contiene solo eventi futuri entro 48h"
+Assert-Eq $mWin.released_today.Count 1 "released_today contiene eventi di oggi già usciti con actual"
+Assert-True $mWin.has_catalyst_soon "In attesa di catalyst attivo per evento alto < 6h"
+Assert-Eq (Get-NeutralOrDirectionalBias 0.03 'rialzista' 'ribassista') 'neutro · in equilibrio' "Bias ES +0.03% -> neutro · in equilibrio"
+
 Write-Host "`nRisultato Test Math/DST/PVSRA: $Passed passati, $Failed falliti" -ForegroundColor $(if ($Failed -eq 0) { 'Green' } else { 'Red' })
 if ($Failed -gt 0) { exit 1 }

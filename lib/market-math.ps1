@@ -562,6 +562,202 @@ function Get-NasdaqContributions {
   }
 }
 
+function Protect-FinancialAcronyms([string]$Text) {
+  if (-not $Text) { return [PSCustomObject]@{ masked = ''; tokens = @{} } }
+  $state = @{ idx = 0; map = @{} }
+  $evaluator = [System.Text.RegularExpressions.MatchEvaluator]{
+    param($m)
+    $key = "ZXQ$($state.idx)K"
+    $state.map[$key] = $m.Value
+    $state.idx = $state.idx + 1
+    return $key
+  }
+  $masked = [regex]::Replace($Text, '\b(EIA|CPI|PCE|FOMC|NFP|GDP|OPEC|WTI|MOO|NQ|ES|PPI|ISM|PMI)\b', $evaluator)
+  return [PSCustomObject]@{ masked = $masked; tokens = $state.map }
+}
+
+function Restore-AndApplyGlossaryIt([string]$Translated, [hashtable]$Tokens) {
+  if (-not $Translated) { return '' }
+  $out = $Translated
+  if ($Tokens) {
+    foreach ($k in $Tokens.Keys) {
+      $out = $out -replace [regex]::Escape($k), $Tokens[$k]
+    }
+  }
+  # Correzioni terminologiche finanziarie e navali
+  $out = $out -replace '(?i)\bVIA\b(?=\s+(greggio|scorte|petrolio|benzina|distillati|gas|weekly))', 'EIA'
+  $out = $out -replace '(?i)\balto rendimento all[\x27\u2019]?asta\b|\brendimento elevato effettivo\b|\brendimento elevato all[\x27\u2019]?asta\b', "rendimento massimo d'asta"
+  $out = $out -replace '(?i)\b(colpit[ao]|urta(?:to)?|contro\s+una)\s+miniera\b', '$1 mina'
+  $out = $out -replace '(?i)\buna miniera\b(?=.{0,45}(nav|mare|petrolier|hormuz|golfo|rosso|mar ))', 'una mina'
+  $out = $out -replace '(?i)\bMOO Squilibrio\b|\bMOO Imbalance\b', 'Sbilanciamento MOO'
+  # Aggiungi "di barili" su scorte petrolifere in milioni se omesso
+  if ($out -match '(?i)\b(EIA|greggio|petrolio|benzina|distillati)\b') {
+    $out = [regex]::Replace($out, '(?i)([+\-]?\d+(?:[.,]\d+)?\s*(?:mln|milioni|M))\b(?!\s+di\s+barili)', '$1 di barili')
+  }
+  return ($out -replace '\s{2,}', ' ').Trim()
+}
+
+function Test-IsNoiseHeadline([string]$RawHeadline) {
+  if (-not $RawHeadline) { return $true }
+  $h = $RawHeadline.Trim()
+  if ($h -match '(?i)^US Treasury Auction Schedule\b') { return $true }
+  if ($h -match '(?i)^Economic Calendar\b|^Market Wrap Schedule\b') { return $true }
+  return $false
+}
+
+function Get-FjArticleId([string]$Url, [long]$FallbackTs = 0, [int]$FallbackIdx = 0) {
+  if ($Url) {
+    $m = [regex]::Match($Url, '/News/(\d+)/')
+    if ($m.Success) { return "fj-$($m.Groups[1].Value)" }
+  }
+  return "fj-$FallbackTs-$FallbackIdx"
+}
+
+function Group-SimultaneousNews($RawItems) {
+  if (-not $RawItems -or $RawItems.Count -eq 0) { return @() }
+  $grouped = New-Object System.Collections.Generic.List[object]
+  $buckets = @{}
+  foreach ($it in $RawItems) {
+    if (Test-IsNoiseHeadline $it.raw_h) { continue }
+    $minKey = if ($it.ts) { [long][Math]::Floor([double]$it.ts / 60.0) } else { 0L }
+    $theme = $null
+    if ($it.raw_h -match '(?i)\bEIA\b|crude oil inventories|gasoline inventories|distillate') { $theme = "eia-$minKey" }
+    elseif ($it.raw_h -match '(?i)\b(PCE|Core PCE|GDP|CPI|Core CPI|Nonfarm|Non-Farm)\b') { $theme = "macro-$($Matches[1].ToUpperInvariant())-$minKey" }
+    if ($theme) {
+      if (-not $buckets.ContainsKey($theme)) {
+        $clone = [ordered]@{
+          t = $it.t; ts = $it.ts; pub_iso = $it.pub_iso
+          raw_h = $it.raw_h; it_h = $it.it_h; url = $it.url
+          sub_raw = New-Object System.Collections.Generic.List[string]
+          sub_it  = New-Object System.Collections.Generic.List[string]
+        }
+        $clone.sub_raw.Add($it.raw_h)
+        if ($it.it_h) { $clone.sub_it.Add($it.it_h) }
+        $buckets[$theme] = $clone
+        $grouped.Add($clone)
+      } else {
+        $b = $buckets[$theme]
+        $b.sub_raw.Add($it.raw_h)
+        if ($it.it_h) { $b.sub_it.Add($it.it_h) }
+      }
+    } else {
+      $grouped.Add([ordered]@{
+        t = $it.t; ts = $it.ts; pub_iso = $it.pub_iso
+        raw_h = $it.raw_h; it_h = $it.it_h; url = $it.url
+        sub_raw = @($it.raw_h)
+        sub_it  = if ($it.it_h) { @($it.it_h) } else { @() }
+      })
+    }
+  }
+  return ,($grouped.ToArray())
+}
+
+function Get-ArticleClassification {
+  param(
+    [string]$RawHeadline,
+    [string]$ItHeadline = ''
+  )
+  $txt = "$RawHeadline $ItHeadline"
+  $cat = 'macro'
+  $assets = New-Object System.Collections.Generic.List[string]
+  $includeIdxLevels = $false
+
+  if ($txt -match '(?i)\b(bitcoin|btc|ethereum|eth|crypto|solana|xrp|stablecoin|binance|coinbase)\b') {
+    $cat = 'crypto'
+    if ($txt -match '(?i)\b(bitcoin|btc)\b') { $assets.Add('BTC') }
+    if ($txt -match '(?i)\b(ethereum|eth)\b') { $assets.Add('ETH') }
+    if ($assets.Count -eq 0) { $assets.Add('BTC'); $assets.Add('ETH') }
+  }
+  elseif ($txt -match '(?i)\b(EIA|crude|oil|petrolio|greggio|brent|wti|gasoline|benzina|distillat|natural gas|opec|hormuz|gold|oro|silver|copper|rame|wheat|gazprom|lng)\b') {
+    $cat = 'materie'
+    if ($txt -match '(?i)\b(EIA|crude|oil|petrolio|greggio|brent|wti|gasoline|benzina|distillat|opec|hormuz)\b') {
+      $assets.Add('CL'); $assets.Add('RB'); $assets.Add('XLE')
+    } elseif ($txt -match '(?i)\b(gold|oro)\b') {
+      $assets.Add('GC'); $assets.Add('DXY')
+    } else {
+      $assets.Add('NG'); $assets.Add('XLE')
+    }
+  }
+  elseif ($txt -match '(?i)\b(treasury|yield|bond|asta|auction|bid-to-cover|fed funds|rate cut|rate hike|tassi|fomc|powell|ecb|bce|lagarde|boe|boj|ueda|fx|yen|euro|dollar|dxy|stournaras|bund|gilt|note|bill)\b') {
+    $cat = 'tassi'
+    $assets.Add('US10Y'); $assets.Add('US05Y'); $assets.Add('DXY'); $assets.Add('NQ')
+    $includeIdxLevels = $true
+  }
+  elseif ($txt -match '(?i)(\$[A-Z]{1,5}\b|\b(nvidia|apple|microsoft|amazon|meta|alphabet|google|tesla|broadcom|amd|intel|micron|palantir|spacex|anthropic|earnings|trimestral|buyback|ipo|sec filing|chip|semicondutt|nasdaq|s&p)\b)') {
+    $cat = 'azionario'
+    $tkMatches = [regex]::Matches($RawHeadline, '\$([A-Z]{1,5})\b')
+    foreach ($tm in $tkMatches) {
+      $tks = $tm.Groups[1].Value
+      if (-not $assets.Contains($tks)) { $assets.Add($tks) }
+    }
+    if (-not $assets.Contains('NQ')) { $assets.Add('NQ') }
+    if (-not $assets.Contains('ES')) { $assets.Add('ES') }
+    $includeIdxLevels = $true
+  }
+  elseif ($txt -match '(?i)\b(recap|wrap|chiusura|apertura|sessione|weekly outlook|moo|sbilanciamento)\b') {
+    $cat = 'review'
+    $assets.Add('NQ'); $assets.Add('ES')
+    $includeIdxLevels = $true
+  }
+  else {
+    $cat = 'macro'
+    $assets.Add('NQ'); $assets.Add('ES'); $assets.Add('DXY'); $assets.Add('US10Y')
+    $includeIdxLevels = $true
+  }
+
+  return [PSCustomObject]@{
+    categoria          = $cat
+    asset_coinvolti    = $assets.ToArray()
+    include_idx_levels = $includeIdxLevels
+  }
+}
+
+function Fmt-ItSignedPct([double]$Pct) {
+  $sign = if ($Pct -gt 0) { '+' } elseif ($Pct -lt 0) { '-' } else { '' }
+  return "$sign$([Math]::Abs($Pct).ToString('N2', $script:ItCulture))%"
+}
+
+function Get-NeutralOrDirectionalBias([double]$Pct, [string]$PosText, [string]$NegText) {
+  if ([Math]::Abs($Pct) -lt 0.25) { return 'neutro · in equilibrio' }
+  if ($Pct -gt 0) { return $PosText }
+  return $NegText
+}
+
+function Get-MacroEventWindows {
+  param(
+    [Parameter(Mandatory)]$CalList,
+    [long]$NowUnixSec
+  )
+  $itNow = Convert-UnixToIt $NowUnixSec
+  $todayItDate = $itNow.Date
+  $horizon = $NowUnixSec + 48 * 3600
+  $upcoming = New-Object System.Collections.Generic.List[string]
+  $releasedToday = New-Object System.Collections.Generic.List[string]
+  $hasCatalystSoon = $false
+
+  foreach ($ev in @($CalList)) {
+    if (-not $ev.ts_utc) { continue }
+    $tsEv = [long]$ev.ts_utc
+    $evIt = Convert-UnixToIt $tsEv
+    if ($tsEv -gt $NowUnixSec -and $tsEv -le $horizon) {
+      $line = "$($ev.day) $($ev.time) ($($ev.cc)/$($ev.imp)): $($ev.title)"
+      if ($ev.forecast) { $line += " (attesa $($ev.forecast))" }
+      $upcoming.Add($line)
+      if ($ev.imp -eq 'alto' -and ($tsEv - $NowUnixSec) -le 21600) {
+        $hasCatalystSoon = $true
+      }
+    } elseif ($tsEv -le $NowUnixSec -and $evIt.Date -eq $todayItDate) {
+      $actPart = if ($ev.actual) { " · uscito $($ev.actual)" } else { '' }
+      $releasedToday.Add("$($ev.time) ($($ev.cc)): $($ev.title)$actPart")
+    }
+  }
+  return [PSCustomObject]@{
+    key_risks         = $upcoming.ToArray()
+    released_today    = $releasedToday.ToArray()
+    has_catalyst_soon = $hasCatalystSoon
+  }
+}
+
 function Test-ShouldRunScheduledUpdate([long]$UnixSec) {
   $utc = [DateTimeOffset]::FromUnixTimeSeconds($UnixSec).UtcDateTime
   $ny = Convert-UnixToNy $UnixSec
