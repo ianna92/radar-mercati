@@ -33,9 +33,9 @@ h1, h2, h3 { text-wrap: balance }
 
 /* Sticky Market & Risk Strip */
 .rstrip { position: sticky; top: 0; z-index: 45; border-bottom: 1px solid var(--line); background: rgba(8, 8, 13, .88); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%) }
-.rstrip-in { max-width: 1320px; margin: 0 auto; padding: 7px 20px; display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity }
+.rstrip-in { max-width: 1320px; margin: 0 auto; padding: 7px 16px; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity }
 .rstrip-in::-webkit-scrollbar { display: none }
-.rq { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border-radius: 9px; border: 1px solid var(--line); background: #ffffff07; white-space: nowrap; flex: none; font-size: 12.5px; scroll-snap-align: start; transition: opacity .2s, transform .2s var(--ease) }
+.rq { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 7px; border-radius: 9px; border: 1px solid var(--line); background: #ffffff07; white-space: nowrap; flex: none; font-size: 12px; scroll-snap-align: start; transition: opacity .2s, transform .2s var(--ease) }
 .rq:hover { border-color: rgba(var(--glow), .5); transform: translateY(-1px) }
 .rq b { font-family: var(--cond); font-weight: 800; font-size: 12.5px }
 .rq .p { font-weight: 600 }
@@ -524,6 +524,7 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const asArr = v => Array.isArray(v) ? v : (v === null || v === undefined || v === '' ? [] : [v]);
 
   function debounce(fn, ms = 180) {
     let t = null;
@@ -1539,7 +1540,15 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
     const regCls = /on/i.test(reg) ? 'on' : (/off/i.test(reg) ? 'off' : (/attesa/i.test(reg) ? 'wait' : ''));
     const dirCls = d => /rialz/i.test(d) ? 'gain' : (/ribass/i.test(d) ? 'loss' : 'muted');
     const fbBadge = MACRO.generated_by === 'fallback' ? '<span class="nat delay">Riepilogo automatico · AI non attiva</span>' : '';
-    const macroNews = (DASH?.news || []).slice(0, 12);
+    const macroNews = asArr(DASH?.news).slice(0, 12);
+    const drivers = asArr(MACRO.drivers);
+    const keyRisks = asArr(MACRO.key_risks);
+    const releasedToday = asArr(MACRO.released_today);
+    const assetsImp = asArr(MACRO.assets_impacted);
+    const biasList = asArr(MACRO.bias);
+    const scList = asArr(MACRO.scenari);
+    const cbList = asArr(MACRO.banche);
+    const fontiList = asArr(MACRO.fonti);
 
     $('#mc').innerHTML = `
       <div class="mc-head">
@@ -1547,31 +1556,31 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
         ${fbBadge}
         <div class="tit">${esc(MACRO.titolo || '')}</div>
       </div>
-      ${(MACRO.drivers?.length || MACRO.key_risks?.length || MACRO.released_today?.length) ? `
+      ${(drivers.length || keyRisks.length || releasedToday.length) ? `
         <div class="mc-struct">
-          ${MACRO.drivers?.length ? `<div class="mc-card"><b class="hd">Driver principali</b><ul>${MACRO.drivers.slice(0, 3).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
-          ${(MACRO.key_risks?.length || MACRO.released_today?.length) ? `<div class="mc-card">${MACRO.key_risks?.length ? `<b class="hd">Rischi chiave (prossime 48h)</b><ul>${MACRO.key_risks.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}${MACRO.released_today?.length ? `<b class="hd" style="margin-top:8px">Già usciti oggi</b><ul>${MACRO.released_today.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-          ${MACRO.assets_impacted?.length ? `<div class="mc-card"><b class="hd">Asset impattati</b><div style="display:flex;flex-wrap:wrap;gap:6px">${MACRO.assets_impacted.map(a => `<span class="tag">${esc(a)}</span>`).join('')}</div>${MACRO.sintesi ? `<p class="lbl-s" style="margin:8px 0 0">${esc(MACRO.sintesi)}</p>` : ''}</div>` : ''}
+          ${drivers.length ? `<div class="mc-card"><b class="hd">Driver principali</b><ul>${drivers.slice(0, 3).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
+          ${(keyRisks.length || releasedToday.length) ? `<div class="mc-card">${keyRisks.length ? `<b class="hd">Rischi chiave (prossime 48h)</b><ul>${keyRisks.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}${releasedToday.length ? `<b class="hd" style="margin-top:8px">Già usciti oggi</b><ul>${releasedToday.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+          ${assetsImp.length ? `<div class="mc-card"><b class="hd">Asset impattati</b><div style="display:flex;flex-wrap:wrap;gap:6px">${assetsImp.map(a => `<span class="tag">${esc(a)}</span>`).join('')}</div>${MACRO.sintesi ? `<p class="lbl-s" style="margin:8px 0 0">${esc(MACRO.sintesi)}</p>` : ''}</div>` : ''}
         </div>` : `<p class="sin">${esc(MACRO.sintesi || '')}</p>`}
       <div class="mc-bias">
-        ${(MACRO.bias || []).map(b => `
+        ${biasList.map(b => `
           <div class="mc-b">
             <div class="a"><b>${esc(b.asset)}</b><span class="px">${esc(b.prezzo)}</span></div>
             <span class="dir ${dirCls(b.direzione)}">${esc(b.direzione)}</span>
-            <span class="lv">Supporti ${(b.supporti || []).map(esc).join(' · ')}</span>
-            <span class="lv">Resistenze ${(b.resistenze || []).map(esc).join(' · ')}</span>
+            <span class="lv">Supporti ${asArr(b.supporti).map(esc).join(' · ')}</span>
+            <span class="lv">Resistenze ${asArr(b.resistenze).map(esc).join(' · ')}</span>
             <span class="nt">${esc(b.nota)}</span>
           </div>`).join('')}
       </div>
-      ${MACRO.scenari?.length ? MACRO.scenari.map(sc => `
+      ${scList.length ? scList.map(sc => `
         <div class="mc-sc">
           <h3>${esc(sc.titolo)} <span class="lbl-s">· ${esc(sc.quando || '')}</span></h3>
           <div class="lbl-s">${esc(sc.contesto || '')}</div>
-          ${(sc.casi || []).map(c => `<div class="mc-case"><span class="dot ${esc(c.tipo || 'linea')}"></span><div><b>${esc(c.nome)}</b>${c.prob ? ` <span class="lbl-s">${esc(c.prob)}</span>` : ''}<br><span class="muted">${esc(c.condizione)}</span> → ${esc(c.effetto)}</div></div>`).join('')}
+          ${asArr(sc.casi).map(c => `<div class="mc-case"><span class="dot ${esc(c.tipo || 'linea')}"></span><div><b>${esc(c.nome)}</b>${c.prob ? ` <span class="lbl-s">${esc(c.prob)}</span>` : ''}<br><span class="muted">${esc(c.condizione)}</span> → ${esc(c.effetto)}</div></div>`).join('')}
         </div>`).join('') : ''}
-      ${MACRO.banche?.length ? `<details><summary>Banche centrali</summary><div class="mc-cb" style="margin-top:8px">${MACRO.banche.map(cb => `<div><b>${esc(cb.nome)}</b><span>${esc(cb.tasso)}</span><span class="muted">${esc(cb.nota)}</span><span class="lbl-s">prossima: ${esc(cb.prossima)}</span></div>`).join('')}</div></details>` : ''}
+      ${cbList.length ? `<details><summary>Banche centrali</summary><div class="mc-cb" style="margin-top:8px">${cbList.map(cb => `<div><b>${esc(cb.nome)}</b><span>${esc(cb.tasso)}</span><span class="muted">${esc(cb.nota)}</span><span class="lbl-s">prossima: ${esc(cb.prossima)}</span></div>`).join('')}</div></details>` : ''}
       ${macroNews.length ? `<details><summary>News macro recenti da FinancialJuice (${macroNews.length})</summary><div style="margin-top:8px">${macroNews.map(n => `<div class="nw"><span class="t">${esc(n.t)}</span><span>${esc(n.h)}</span></div>`).join('')}</div></details>` : ''}
-      ${MACRO.fonti?.length ? `<details><summary>Fonti (${MACRO.fonti.length})</summary><ul style="margin:6px 0 0 18px;padding:0;font-size:12.5px">${MACRO.fonti.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titolo)}</a></li>`).join('')}</ul></details>` : ''}`;
+      ${fontiList.length ? `<details><summary>Fonti (${fontiList.length})</summary><ul style="margin:6px 0 0 18px;padding:0;font-size:12.5px">${fontiList.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.titolo)}</a></li>`).join('')}</ul></details>` : ''}`;
   }
 
   const CAT_LABELS = { azionario: 'Azionario', materie: 'Materie prime', tassi: 'Tassi e valute', crypto: 'Crypto', macro: 'Macro', review: 'Review' };
@@ -2104,7 +2113,7 @@ footer { font-size: 12.5px; color: var(--faint); line-height: 1.6 }
 
     const tasks = [
       fetchJsonOrBundle('status.json', '__RADAR_STATUS__').then(d => { STATUS = d; renderStatusPill(); refreshAllFreshness(); }),
-      fetchJsonOrBundle('dashboard.json', '__RADAR_DASH__').then(d => { DASH = d; renderRiskStripAndDashboard(); renderStatusPill(); }),
+      fetchJsonOrBundle('dashboard.json', '__RADAR_DASH__').then(d => { DASH = d; renderRiskStripAndDashboard(); renderMacro(); renderStatusPill(); }),
       fetchJsonOrBundle('heatmap.json', '__RADAR_HEAT__').then(d => { HEAT = d; hmRenderedForCurrentData = false; renderHeatmap(); refreshAllFreshness(); renderNewsPanel(); }),
       fetchJsonOrBundle('articoli.json', '__RADAR_ARTI__').then(d => { ARTI = d; renderNewsPanel(); }),
       fetchJsonOrBundle('macro.json', '__RADAR_MACRO__').then(d => { MACRO = d; renderMacro(); refreshAllFreshness(); })

@@ -967,7 +967,7 @@ Regole tassative:
 
     if ($parsedAi.macro) {
       $aiRegime = if ($macroWin.has_catalyst_soon) { 'In attesa di catalyst' } elseif ($parsedAi.macro.regime -eq 'In attesa di catalyst' -and -not $macroWin.has_catalyst_soon) { 'Laterale' } else { $parsedAi.macro.regime }
-      $aiKeyRisks = if ($macroWin.key_risks.Count -gt 0) { @($macroWin.key_risks | Select-Object -First 4) } else { @($parsedAi.macro.key_risks | Where-Object { $_ } | Select-Object -First 4) }
+      $aiKeyRisks = if ($macroWin.key_risks.Count -gt 0) { [string[]]@($macroWin.key_risks | Select-Object -First 4) } else { [string[]]@($parsedAi.macro.key_risks | Where-Object { $_ } | Select-Object -First 4) }
       $macroOut = [ordered]@{
         data              = $todayIsoDate
         etichetta         = $parsedAi.macro.etichetta
@@ -976,10 +976,10 @@ Regole tassative:
         gemini_model_used = $aiResult.Model
         regime            = $aiRegime
         titolo            = $parsedAi.macro.titolo
-        drivers           = @($parsedAi.macro.drivers | Select-Object -First 3)
-        key_risks         = $aiKeyRisks
-        released_today    = @($macroWin.released_today)
-        assets_impacted   = @($parsedAi.macro.assets_impacted)
+        drivers           = [string[]]@($parsedAi.macro.drivers | Select-Object -First 3)
+        key_risks         = [string[]]$aiKeyRisks
+        released_today    = [string[]]@($macroWin.released_today)
+        assets_impacted   = [string[]]@($parsedAi.macro.assets_impacted)
         sintesi           = $parsedAi.macro.sintesi
         bias              = $parsedAi.macro.bias
         scenari           = $parsedAi.macro.scenari
@@ -1012,9 +1012,9 @@ Regole tassative:
           titolo          = $a.titolo
           tldr            = $a.tldr
           impatto_mercato = $a.impatto_mercato
-          asset_coinvolti = @($a.asset_coinvolti)
-          testo           = @($a.testo)
-          livelli         = @($a.livelli)
+          asset_coinvolti = [string[]]@($a.asset_coinvolti)
+          testo           = [string[]]@($a.testo)
+          livelli         = [string[]]@($a.livelli)
           fonti           = @(
             [ordered]@{ titolo = 'FinancialJuice — feed RSS'; url = 'https://www.financialjuice.com/' },
             [ordered]@{ titolo = 'Yahoo Finance — dati di mercato (ritardati)'; url = 'https://finance.yahoo.com/' }
@@ -1074,7 +1074,7 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
     "Ampiezza Nasdaq 100: $ndxUp in rialzo / $ndxDn in ribasso · Leader $($topUp.s) ($(Fmt-ItSignedPct $topUp.pct)), fanalino $($topDn.s) ($(Fmt-ItSignedPct $topDn.pct))",
     "Treasury 10Y $(Fmt-ItNum $tnx.last 2)% ($(Fmt-ItSignedPct $tnx.pct)) · Dollaro DXY $(Fmt-ItNum $dxy.last 2) · Oro $(Fmt-ItNum $gc.last 2)"
   )
-  $keyRisks = if ($macroWin.key_risks.Count -gt 0) { @($macroWin.key_risks | Select-Object -First 4) } else { @('Nessun evento ad alto/medio impatto previsto nelle prossime 48h') }
+  $keyRisks = if ($macroWin.key_risks.Count -gt 0) { [string[]]@($macroWin.key_risks | Select-Object -First 4) } else { [string[]]@('Nessun evento ad alto/medio impatto previsto nelle prossime 48h') }
 
   $gcDir = Get-NeutralOrDirectionalBias $gc.pct 'rialzista · tenuta sui massimi intraday' 'ribassista · pressione sui minimi intraday'
   $nqDir = Get-NeutralOrDirectionalBias $nq.pct 'rialzista · ampiezza positiva' 'ribassista · pressione sui tecnologici'
@@ -1089,10 +1089,10 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
     gemini_model_used = $null
     regime            = $regime
     titolo            = "Regime $regime · NQ $(Fmt-ItSignedPct $nq.pct) · ES $(Fmt-ItSignedPct $es.pct) · US10Y $(Fmt-ItNum $tnx.last 2)%"
-    drivers           = $drivers
-    key_risks         = $keyRisks
-    released_today    = @($macroWin.released_today)
-    assets_impacted   = @('NQ', 'ES', 'US10Y', 'DXY', 'GC')
+    drivers           = [string[]]$drivers
+    key_risks         = [string[]]$keyRisks
+    released_today    = [string[]]@($macroWin.released_today)
+    assets_impacted   = [string[]]@('NQ', 'ES', 'US10Y', 'DXY', 'GC')
     sintesi           = "Nasdaq future a $(Fmt-ItNum $nq.last) ($(Fmt-ItSignedPct $nq.pct)), S&P future a $(Fmt-ItNum $es.last) ($(Fmt-ItSignedPct $es.pct)), Treasury 10Y al $(Fmt-ItNum $tnx.last 2)%."
     bias              = @(
       [ordered]@{ asset = 'GC (Oro future)'; prezzo = "$(Fmt-ItNum $gc.last) ($(Fmt-ItSignedPct $gc.pct))"; direzione = $gcDir; supporti = @("$(Fmt-ItNum $gc.min)"); resistenze = @("$(Fmt-ItNum $gc.max)"); nota = 'Range intraday · dati Yahoo Finance (ritardati).' },
@@ -1178,12 +1178,12 @@ if (-not $aiGenerated -and $sourceStatus['yahoo_quotes'].status -eq 'ok') {
         titolo          = $headIt
         tldr            = $tldrTxt
         impatto_mercato = $impTxt
-        asset_coinvolti = @($cls.asset_coinvolti)
-        testo           = @(
+        asset_coinvolti = [string[]]@($cls.asset_coinvolti)
+        testo           = [string[]]@(
           "Segnalazione FinancialJuice delle $($n.t) (ora italiana).",
           $(if ($subLines.Count -gt 1) { $subLines -join ' | ' } else { "Riferimenti di contesto (dati Yahoo Finance ritardati): $($cls.asset_coinvolti -join ', ')." })
         )
-        livelli         = $lvList
+        livelli         = [string[]]$lvList
         fonti           = @([ordered]@{ titolo = 'FinancialJuice'; url = if ($n.url) { $n.url } else { 'https://www.financialjuice.com/' } })
       })
     }
