@@ -15,20 +15,6 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $Inv = [System.Globalization.CultureInfo]::InvariantCulture
 $ItCulture = [System.Globalization.CultureInfo]::GetCultureInfo('it-IT')
 
-Add-Type -TypeDefinition @"
-using System;
-using System.Net;
-public class TimeoutWebClient : WebClient {
-  public int TimeoutMs { get; set; }
-  public TimeoutWebClient(int timeoutMs = 12000) { this.TimeoutMs = timeoutMs; }
-  protected override WebRequest GetWebRequest(Uri address) {
-    WebRequest req = base.GetWebRequest(address);
-    if (req != null) { req.Timeout = this.TimeoutMs; }
-    return req;
-  }
-}
-"@ -ErrorAction SilentlyContinue | Out-Null
-
 function Write-AtomicUtf8([string]$Path, [string]$Text) {
   $dir = Split-Path -Parent $Path
   if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
@@ -85,13 +71,15 @@ function Fmt-ItNum([double]$v, [int]$dec = 2) {
 function Translate-EnToIt([string]$text) {
   if (-not $text) { return $text }
   try {
+    Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue | Out-Null
     $prot = Protect-FinancialAcronyms $text
     $u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=it&dt=t&q=$([Uri]::EscapeDataString($prot.masked))"
-    $wc = New-Object TimeoutWebClient(10000)
-    $wc.Encoding = [System.Text.Encoding]::UTF8
-    $wc.Headers.Add('User-Agent', 'Mozilla/5.0')
-    $raw = $wc.DownloadString($u)
-    $wc.Dispose()
+    $hc = New-Object System.Net.Http.HttpClient
+    $hc.Timeout = [TimeSpan]::FromSeconds(10)
+    $hc.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', 'Mozilla/5.0') | Out-Null
+    $bytes = $hc.GetByteArrayAsync($u).GetAwaiter().GetResult()
+    $hc.Dispose()
+    $raw = [System.Text.Encoding]::UTF8.GetString($bytes)
     $parsed = $raw | ConvertFrom-Json
     $joined = (($parsed[0] | ForEach-Object { $_[0] }) -join '')
     return (Restore-AndApplyGlossaryIt -Translated $joined -Tokens $prot.tokens)
@@ -478,17 +466,12 @@ function Fetch-YahooChartsParallel([string[]]$Symbols, [string]$Interval, [strin
   $sb = {
     param($sym, $ySym, $interval, $range, $ua)
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $wc = New-Object TimeoutWebClient(15000)
-    $wc.Headers.Add('User-Agent', $ua)
-    $wc.Encoding = [System.Text.Encoding]::UTF8
     $url = "https://query1.finance.yahoo.com/v8/finance/chart/$([Uri]::EscapeDataString($ySym))?interval=$interval&range=$range&includePrePost=true"
     try {
-      $raw = $wc.DownloadString($url)
-      return @{ sym = $sym; ok = $true; raw = $raw }
+      $resp = Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $ua } -UseBasicParsing -TimeoutSec 15
+      return @{ sym = $sym; ok = $true; raw = $resp.Content }
     } catch {
       return @{ sym = $sym; ok = $false; err = $_.Exception.Message }
-    } finally {
-      $wc.Dispose()
     }
   }
   foreach ($s in $Symbols) {

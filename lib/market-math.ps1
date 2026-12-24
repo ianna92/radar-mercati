@@ -725,7 +725,7 @@ function Get-NeutralOrDirectionalBias([double]$Pct, [string]$PosText, [string]$N
 
 function Get-MacroEventWindows {
   param(
-    [Parameter(Mandatory)]$CalList,
+    [AllowNull()][AllowEmptyCollection()]$CalList = @(),
     [long]$NowUnixSec
   )
   $itNow = Convert-UnixToIt $NowUnixSec
@@ -735,20 +735,38 @@ function Get-MacroEventWindows {
   $releasedToday = New-Object System.Collections.Generic.List[string]
   $hasCatalystSoon = $false
 
-  foreach ($ev in @($CalList)) {
-    if (-not $ev.ts_utc) { continue }
-    $tsEv = [long]$ev.ts_utc
+  $items = New-Object System.Collections.Generic.List[object]
+  if ($null -ne $CalList) {
+    foreach ($x in $CalList) {
+      if ($null -ne $x) { $items.Add($x) }
+    }
+  }
+
+  for ($idx = 0; $idx -lt $items.Count; $idx++) {
+    $ev = $items[$idx]
+    $isDict = ($ev -is [System.Collections.IDictionary])
+    $tsRaw = if ($isDict) { $ev['ts_utc'] } else { $ev.ts_utc }
+    if ($null -eq $tsRaw -or $tsRaw -eq '') { continue }
+    $tsEv = [long]$tsRaw
     $evIt = Convert-UnixToIt $tsEv
+    $evDay = if ($isDict) { [string]$ev['day'] } else { [string]$ev.day }
+    $evTime = if ($isDict) { [string]$ev['time'] } else { [string]$ev.time }
+    $evCc = if ($isDict) { [string]$ev['cc'] } else { [string]$ev.cc }
+    $evImp = if ($isDict) { [string]$ev['imp'] } else { [string]$ev.imp }
+    $evTitle = if ($isDict) { [string]$ev['title'] } else { [string]$ev.title }
+    $evForecast = if ($isDict) { [string]$ev['forecast'] } else { [string]$ev.forecast }
+    $evActual = if ($isDict) { [string]$ev['actual'] } else { [string]$ev.actual }
+
     if ($tsEv -gt $NowUnixSec -and $tsEv -le $horizon) {
-      $line = "$($ev.day) $($ev.time) ($($ev.cc)/$($ev.imp)): $($ev.title)"
-      if ($ev.forecast) { $line += " (attesa $($ev.forecast))" }
+      $line = "$evDay $evTime ($evCc/$evImp): $evTitle"
+      if ($evForecast) { $line += " (attesa $evForecast)" }
       $upcoming.Add($line)
-      if ($ev.imp -eq 'alto' -and ($tsEv - $NowUnixSec) -le 21600) {
+      if ($evImp -eq 'alto' -and ($tsEv - $NowUnixSec) -le 21600) {
         $hasCatalystSoon = $true
       }
     } elseif ($tsEv -le $NowUnixSec -and $evIt.Date -eq $todayItDate) {
-      $actPart = if ($ev.actual) { " · uscito $($ev.actual)" } else { '' }
-      $releasedToday.Add("$($ev.time) ($($ev.cc)): $($ev.title)$actPart")
+      $actPart = if ($evActual) { " · uscito $evActual" } else { '' }
+      $releasedToday.Add("$evTime ($evCc): $evTitle$actPart")
     }
   }
   return [PSCustomObject]@{
