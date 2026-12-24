@@ -871,7 +871,7 @@ elseif (Test-Path (Join-Path $Root 'dashboard.json')) { $dashJson = [System.IO.F
 # 10. Sezioni AI strutturate: articoli.json e macro.json (con throttle 60 min per Gemini API su run frequenti)
 $aiGenerated = $false
 $aiDue = $true
-if ($prevMacro -and $prevMacro.aggiornato) {
+if ($prevMacro -and $prevMacro.aggiornato -and $prevMacro.generated_by -eq 'gemini') {
   try {
     $aiAgeMin = ([DateTime]::UtcNow - [DateTime]::Parse($prevMacro.aggiornato).ToUniversalTime()).TotalMinutes
     if ($aiAgeMin -lt 60) { $aiDue = $false }
